@@ -61,7 +61,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Compose file
-        run: docker compose config -q
+        run: docker compose --profile public config -q
+      - name: Scripts
+        run: shellcheck scripts/*.sh && scripts/init_env_test.sh
       - name: Start the container and wait until it is healthy
         run: make up
       - name: Health endpoint
