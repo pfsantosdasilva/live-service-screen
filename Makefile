@@ -1,0 +1,32 @@
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+
+GOBIN := $(shell go env GOPATH)/bin
+export PATH := $(PATH):$(GOBIN)
+
+.PHONY: help fmt fmt-fix lint test build vuln clean
+
+help: ## Show targets
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "%-12s %s\n", $$1, $$2}'
+
+fmt: ## Fail if any Go file is not gofmt-formatted
+	@out="$$(gofmt -l $$(git ls-files -co --exclude-standard '*.go'))"; if [ -n "$$out" ]; then echo "not formatted:"; echo "$$out"; exit 1; fi
+
+fmt-fix: ## Format Go files in place
+	gofmt -w $$(git ls-files -co --exclude-standard '*.go')
+
+lint: ## go vet + golangci-lint
+	go vet ./...
+	golangci-lint run ./...
+
+test: ## Tests with race detector and coverage
+	go test -race -count=1 -coverprofile=coverage.out ./...
+
+build: ## Build every binary under cmd/ into dist/
+	@mkdir -p dist
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o dist/ ./cmd/...
+
+vuln: ## Known vulnerabilities in the module and the standard library
+	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+clean: ## Remove build output
+	rm -rf dist coverage.out
