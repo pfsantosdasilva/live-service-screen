@@ -1,0 +1,21 @@
+version: "2"
+run:
+  timeout: 5m
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - ineffassign
+    - unused
+    - gosec
+    - revive
+    - misspell
+    - bodyclose
+    - errorlint
+    - contextcheck
+    - noctx
+formatters:
+  enable:
+    - gofmt
