@@ -1,5 +1,12 @@
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+
 services:
   api:
+    <<: *hardening
     build:
       context: .
       args:
@@ -16,10 +23,24 @@ services:
       timeout: 3s
       retries: 10
       start_period: 5s
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    tmpfs: [/tmp]
     mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 100
+
+  # Only starts with `--profile public`. It opens an outbound connection to
+  # Cloudflare, so the server needs no port open to the internet.
+  cloudflared:
+    <<: *hardening
+    # cloudflare/cloudflared:2026.12.2
+    image: cloudflare/cloudflared@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    profiles: [public]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 64m
     cpus: 0.5
     pids_limit: 100

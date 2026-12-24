@@ -30,7 +30,7 @@ curl http://127.0.0.1:8086/healthz
 make down
 ```
 
-Settings are listed in [.env.example](.env.example).
+Settings are listed in [.env.example](.env.example). To run it on a server, see [docs/deploy.md](docs/deploy.md).
 
 ## License
 

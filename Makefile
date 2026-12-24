@@ -3,7 +3,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 GOBIN := $(shell go env GOPATH)/bin
 export PATH := $(PATH):$(GOBIN)
 
-.PHONY: help fmt fmt-fix lint test build vuln clean dev up down
+.PHONY: help fmt fmt-fix lint test build vuln clean dev up down public
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "%-12s %s\n", $$1, $$2}'
@@ -31,8 +31,13 @@ dev: ## Run the server on the host
 up: ## Run the server in Docker and wait until it is healthy
 	VERSION=$(VERSION) docker compose up -d --build --wait
 
-down: ## Stop the Docker stack
-	docker compose down
+public: ## Run the server and its Cloudflare Tunnel (needs a token in .env)
+	@test -f .env || { echo "no .env: run scripts/init_env.sh first" >&2; exit 1; }
+	@grep -Eq '^CLOUDFLARE_TUNNEL_TOKEN=.+' .env || { echo "CLOUDFLARE_TUNNEL_TOKEN is empty in .env" >&2; exit 1; }
+	VERSION=$(VERSION) docker compose --profile public up -d --build --wait
+
+down: ## Stop the Docker stack, including the tunnel
+	docker compose --profile public down
 
 vuln: ## Known vulnerabilities in the module and the standard library
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
