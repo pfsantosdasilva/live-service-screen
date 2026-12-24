@@ -1,0 +1,25 @@
+# Local workflow files
+PLAN.md
+CLAUDE.md
+AGENTS.md
+GUIDELINES.md
+GLOBAL.md
+HOSTING.md
+# Shared guide copy
+SECURITY.md
+reviews/
+live-service-screen.txt
+
+# Secrets and local data
+.env
+*.db
+*.db-shm
+*.db-wal
+data/
+
+# Build output
+dist/
+coverage.out
+.terraform/
+*.tfstate*
+*.tfplan
