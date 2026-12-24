@@ -3,7 +3,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 GOBIN := $(shell go env GOPATH)/bin
 export PATH := $(PATH):$(GOBIN)
 
-.PHONY: help fmt fmt-fix lint test build vuln clean
+.PHONY: help fmt fmt-fix lint test build vuln clean dev up down
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "%-12s %s\n", $$1, $$2}'
@@ -24,6 +24,15 @@ test: ## Tests with race detector and coverage
 build: ## Build every binary under cmd/ into dist/
 	@mkdir -p dist
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o dist/ ./cmd/...
+
+dev: ## Run the server on the host
+	go run ./cmd/server
+
+up: ## Run the server in Docker and wait until it is healthy
+	VERSION=$(VERSION) docker compose up -d --build --wait
+
+down: ## Stop the Docker stack
+	docker compose down
 
 vuln: ## Known vulnerabilities in the module and the standard library
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...

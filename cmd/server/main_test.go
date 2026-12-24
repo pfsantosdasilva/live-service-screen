@@ -1,0 +1,120 @@
+package main
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func TestHealthURL(t *testing.T) {
+	tests := []struct{ addr, want string }{
+		{":8086", "http://127.0.0.1:8086/healthz"},
+		{"0.0.0.0:8086", "http://127.0.0.1:8086/healthz"},
+		{"[::]:8086", "http://127.0.0.1:8086/healthz"},
+		{"127.0.0.1:9000", "http://127.0.0.1:9000/healthz"},
+		{"localhost:9000", "http://localhost:9000/healthz"},
+	}
+	for _, tt := range tests {
+		got, err := healthURL(tt.addr)
+		if err != nil || got != tt.want {
+			t.Errorf("healthURL(%q) = %q, %v, want %q", tt.addr, got, err, tt.want)
+		}
+	}
+}
+
+func TestCheckHealth(t *testing.T) {
+	tests := []struct {
+		name    string
+		status  int
+		down    bool
+		wantErr bool
+	}{
+		{name: "healthy", status: http.StatusOK},
+		{name: "unhealthy", status: http.StatusServiceUnavailable, wantErr: true},
+		{name: "not running", status: http.StatusOK, down: true, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tt.status)
+			}))
+			defer srv.Close()
+			addr := srv.Listener.Addr().String()
+			if tt.down {
+				srv.Close()
+			}
+			if err := checkHealth(context.Background(), addr); (err != nil) != tt.wantErr {
+				t.Fatalf("error = %v, want error: %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestServeShutdown(t *testing.T) {
+	tests := []struct {
+		name     string
+		deadline time.Duration
+		finishes bool
+	}{
+		{name: "in-flight request finishes", deadline: 2 * time.Second, finishes: true},
+		{name: "deadline passes", deadline: 20 * time.Millisecond},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			started, release := make(chan struct{}), make(chan struct{})
+			h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				close(started)
+				<-release
+				_, _ = io.WriteString(w, "done")
+			})
+			ln, err := new(net.ListenConfig).Listen(context.Background(), "tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			served := make(chan error, 1)
+			go func() { served <- serve(ctx, newServer(h, slog.New(slog.DiscardHandler)), ln, tt.deadline) }()
+
+			body := make(chan string, 1)
+			go func() {
+				req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://"+ln.Addr().String(), nil)
+				res, err := http.DefaultClient.Do(req)
+				if err != nil {
+					body <- ""
+					return
+				}
+				defer func() { _ = res.Body.Close() }()
+				b, _ := io.ReadAll(res.Body)
+				body <- string(b)
+			}()
+
+			<-started
+			cancel()
+			if tt.finishes {
+				select {
+				case err := <-served:
+					t.Fatalf("serve returned before the request finished: %v", err)
+				case <-time.After(50 * time.Millisecond):
+				}
+				close(release)
+				if got := <-body; got != "done" {
+					t.Fatalf("body = %q, want done", got)
+				}
+				if err := <-served; err != nil {
+					t.Fatalf("serve: %v", err)
+				}
+				return
+			}
+			if err := <-served; err == nil {
+				t.Fatal("serve = nil, want a deadline error")
+			}
+			close(release)
+		})
+	}
+}

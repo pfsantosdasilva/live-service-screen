@@ -13,6 +13,25 @@ announcements forward from a phone, and the projector and every member's phone f
 - **Control:** only the leader and one backup person can change what is shown.
 - **Local mode:** the same program runs on a laptop in the church, so the projector keeps working without internet.
 
+## Run it locally
+
+With Go 1.27.5:
+
+```sh
+make dev                             # Ctrl-C stops it
+curl http://127.0.0.1:8086/healthz   # in another terminal
+```
+
+With Docker Compose:
+
+```sh
+make up
+curl http://127.0.0.1:8086/healthz
+make down
+```
+
+Settings are listed in [.env.example](.env.example).
+
 ## License
 
 [MIT](LICENSE)
