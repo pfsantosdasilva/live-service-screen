@@ -40,6 +40,8 @@ An older version refuses to start on a database that a newer one has already mig
 
 The data is in a SQLite database in the Docker volume `data`, mounted at `/data`. `make down` keeps it.
 
+Set up the daily backup, and try a restore, before the service holds data that matters: see [backup.md](backup.md).
+
 ## Status and logs
 
 ```sh

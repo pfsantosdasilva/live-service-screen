@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -27,22 +28,81 @@ const (
 	healthcheckTimeout = 2 * time.Second
 )
 
+// What the program does, chosen by at most one flag.
+type mode int
+
+const (
+	modeServe mode = iota
+	modeHealthcheck
+	modeBackup
+	modeRestore
+)
+
+func parseMode(args []string, output io.Writer) (mode, error) {
+	flags := flag.NewFlagSet("server", flag.ContinueOnError)
+	flags.SetOutput(output)
+	healthcheck := flags.Bool("healthcheck", false, "check that the running server answers /healthz, then exit")
+	backup := flags.Bool("backup", false, "write a snapshot of the database to standard output, then exit")
+	restore := flags.Bool("restore", false, "replace the database with a snapshot read from standard input, then exit")
+	if err := flags.Parse(args); err != nil {
+		return modeServe, err
+	}
+	chosen, count := modeServe, 0
+	for m, set := range map[mode]bool{modeHealthcheck: *healthcheck, modeBackup: *backup, modeRestore: *restore} {
+		if set {
+			chosen, count = m, count+1
+		}
+	}
+	if count > 1 {
+		err := errors.New("-healthcheck, -backup and -restore cannot be combined")
+		_, _ = fmt.Fprintln(output, err)
+		return modeServe, err
+	}
+	return chosen, nil
+}
+
 func main() {
-	healthcheck := flag.Bool("healthcheck", false, "check that the running server answers /healthz, then exit")
-	flag.Parse()
+	chosen, err := parseMode(os.Args[1:], os.Stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		return
+	}
+	if err != nil {
+		os.Exit(2)
+	}
 
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		slog.Error("invalid configuration", "error", err)
 		os.Exit(1)
 	}
-	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	// With -backup, standard output carries the snapshot and nothing else.
+	logs := os.Stdout
+	if chosen == modeBackup || chosen == modeRestore {
+		logs = os.Stderr
+	}
+	log := slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: cfg.LogLevel}))
 
-	if *healthcheck {
+	switch chosen {
+	case modeHealthcheck:
 		if err := checkHealth(context.Background(), cfg.Addr); err != nil {
 			log.Error("healthcheck failed", "error", err)
 			os.Exit(1)
 		}
+		return
+	case modeBackup:
+		if err := backup(cfg, os.Stdout); err != nil {
+			log.Error("backup failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	case modeRestore:
+		// No signal handling: a signal must stop a read that is waiting.
+		previous, err := store.Restore(context.Background(), cfg.DBPath, os.Stdin)
+		if err != nil {
+			log.Error("restore failed", "error", err)
+			os.Exit(1)
+		}
+		log.Info("database restored", "previous_database", previous)
 		return
 	}
 
@@ -55,6 +115,16 @@ func main() {
 		os.Exit(1)
 	}
 	log.Info("server stopped")
+}
+
+// backup returns on a signal instead of dying, so that its temporary file is
+// removed.
+func backup(cfg config.Config, w io.Writer) error {
+	// A reader that goes away must give a write error, not kill the process.
+	signal.Ignore(syscall.SIGPIPE)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return store.Snapshot(ctx, cfg.DBPath, w)
 }
 
 // run serves until ctx is done. It returns instead of exiting, so that the
