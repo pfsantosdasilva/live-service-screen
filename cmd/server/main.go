@@ -16,6 +16,7 @@ import (
 
 	"github.com/pfsantosdasilva/live-service-screen/internal/config"
 	"github.com/pfsantosdasilva/live-service-screen/internal/httpapi"
+	"github.com/pfsantosdasilva/live-service-screen/internal/store"
 )
 
 var version = "dev" // set at build time
@@ -48,18 +49,32 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.Addr)
-	if err != nil {
-		log.Error("cannot listen", "addr", cfg.Addr, "error", err)
-		os.Exit(1)
-	}
-	log.Info("server started", "version", version, "addr", ln.Addr().String())
-
-	if err := serve(ctx, newServer(httpapi.New(httpapi.Deps{Logger: log}), log), ln, shutdownTimeout); err != nil {
+	if err := run(ctx, cfg, log); err != nil {
 		log.Error("server stopped with an error", "error", err)
+		stop()
 		os.Exit(1)
 	}
 	log.Info("server stopped")
+}
+
+// run serves until ctx is done. It returns instead of exiting, so that the
+// database is closed on every path.
+func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
+	db, err := store.Open(ctx, cfg.DBPath)
+	if err != nil {
+		return err
+	}
+	// Deferred, so it runs after the server has shut down.
+	defer func() { err = errors.Join(err, db.Close()) }()
+
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.Addr)
+	if err != nil {
+		return fmt.Errorf("listening on %s: %w", cfg.Addr, err)
+	}
+	log.Info("server started", "version", version, "addr", ln.Addr().String())
+
+	h := httpapi.New(httpapi.Deps{Logger: log, Checks: []httpapi.Check{{Name: "database", Run: db.Ping}}})
+	return serve(ctx, newServer(h, log), ln, shutdownTimeout)
 }
 
 func newServer(h http.Handler, log *slog.Logger) *http.Server {

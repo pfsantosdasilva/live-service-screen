@@ -34,6 +34,12 @@ make public
 
 Return to the current version with `git switch main && make public`.
 
+An older version refuses to start on a database that a newer one has already migrated.
+
+## Data
+
+The data is in a SQLite database in the Docker volume `data`, mounted at `/data`. `make down` keeps it.
+
 ## Status and logs
 
 ```sh

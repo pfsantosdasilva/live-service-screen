@@ -13,17 +13,21 @@ func TestLoad(t *testing.T) {
 		want    Config
 		wantErr string
 	}{
-		{name: "defaults", want: Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo}},
+		{name: "defaults", want: Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo, DBPath: "data/live.db"}},
 		{
 			name: "all set",
-			env:  map[string]string{"HTTP_ADDR": ":9000", "LOG_LEVEL": "debug"},
-			want: Config{Addr: ":9000", LogLevel: slog.LevelDebug},
+			env:  map[string]string{"HTTP_ADDR": ":9000", "LOG_LEVEL": "debug", "DB_PATH": "/data/live.db"},
+			want: Config{Addr: ":9000", LogLevel: slog.LevelDebug, DBPath: "/data/live.db"},
 		},
 		{name: "address without port", env: map[string]string{"HTTP_ADDR": "localhost"}, wantErr: "HTTP_ADDR"},
 		{name: "port is not a number", env: map[string]string{"HTTP_ADDR": ":web"}, wantErr: "HTTP_ADDR"},
 		{name: "port zero", env: map[string]string{"HTTP_ADDR": ":0"}, wantErr: "HTTP_ADDR"},
 		{name: "port too large", env: map[string]string{"HTTP_ADDR": ":65536"}, wantErr: "HTTP_ADDR"},
 		{name: "unknown log level", env: map[string]string{"LOG_LEVEL": "loud"}, wantErr: "LOG_LEVEL"},
+		{name: "database in memory", env: map[string]string{"DB_PATH": ":memory:"}, wantErr: "DB_PATH"},
+		{name: "database as URI", env: map[string]string{"DB_PATH": "file:live.db"}, wantErr: "DB_PATH"},
+		{name: "database is a directory name", env: map[string]string{"DB_PATH": "data/"}, wantErr: "DB_PATH"},
+		{name: "database path is blank", env: map[string]string{"DB_PATH": "  "}, wantErr: "DB_PATH"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

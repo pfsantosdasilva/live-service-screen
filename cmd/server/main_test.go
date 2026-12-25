@@ -7,9 +7,35 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/pfsantosdasilva/live-service-screen/internal/config"
 )
+
+func TestRunErrors(t *testing.T) {
+	ln, err := new(net.ListenConfig).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	busy := ln.Addr().String()
+
+	tests := []struct{ name, dbPath, want string }{
+		{name: "database cannot open", dbPath: t.TempDir(), want: "opening database"},
+		{name: "address in use", dbPath: filepath.Join(t.TempDir(), "live.db"), want: "listening on"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := run(context.Background(), config.Config{Addr: busy, DBPath: tt.dbPath}, slog.New(slog.DiscardHandler))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want one with %q", err, tt.want)
+			}
+		})
+	}
+}
 
 func TestHealthURL(t *testing.T) {
 	tests := []struct{ addr, want string }{

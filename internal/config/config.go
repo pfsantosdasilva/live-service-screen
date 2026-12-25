@@ -6,12 +6,14 @@ import (
 	"log/slog"
 	"net"
 	"strconv"
+	"strings"
 )
 
 // Config holds the validated server settings.
 type Config struct {
 	Addr     string
 	LogLevel slog.Level
+	DBPath   string // file of the SQLite database
 }
 
 // Load reads settings through getenv (os.Getenv in production). An unset value
@@ -19,7 +21,7 @@ type Config struct {
 // with a setting it silently ignored.
 func Load(getenv func(string) string) (Config, error) {
 	// Loopback by default: exposing the server is an explicit choice.
-	cfg := Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo}
+	cfg := Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo, DBPath: "data/live.db"}
 
 	if v := getenv("HTTP_ADDR"); v != "" {
 		_, port, err := net.SplitHostPort(v)
@@ -35,6 +37,14 @@ func Load(getenv func(string) string) (Config, error) {
 		if err := cfg.LogLevel.UnmarshalText([]byte(v)); err != nil {
 			return Config{}, fmt.Errorf("LOG_LEVEL: %w", err)
 		}
+	}
+	if v := getenv("DB_PATH"); v != "" {
+		// SQLite would read these as something other than a file on disk, and
+		// a database in memory is lost on restart.
+		if strings.TrimSpace(v) == "" || v == ":memory:" || strings.HasPrefix(v, "file:") || strings.HasSuffix(v, "/") {
+			return Config{}, fmt.Errorf("DB_PATH: %q is not a file path", v)
+		}
+		cfg.DBPath = v
 	}
 	return cfg, nil
 }
