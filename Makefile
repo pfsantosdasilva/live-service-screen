@@ -3,7 +3,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 GOBIN := $(shell go env GOPATH)/bin
 export PATH := $(PATH):$(GOBIN)
 
-.PHONY: help fmt fmt-fix lint test build vuln clean dev up down public
+.PHONY: help fmt fmt-fix lint test build vuln clean dev up down public backup backup-test
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "%-12s %s\n", $$1, $$2}'
@@ -38,6 +38,12 @@ public: ## Run the server and its Cloudflare Tunnel (needs a token in .env)
 
 down: ## Stop the Docker stack, including the tunnel
 	docker compose --profile public down
+
+backup: ## Upload a backup of the running database (settings in .env)
+	scripts/backup.sh
+
+backup-test: ## Test backup and restore against a local S3 stand-in (Docker)
+	scripts/backup_test.sh
 
 vuln: ## Known vulnerabilities in the module and the standard library
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...

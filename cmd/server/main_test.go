@@ -144,3 +144,27 @@ func TestServeShutdown(t *testing.T) {
 		})
 	}
 }
+
+func TestParseMode(t *testing.T) {
+	tests := []struct {
+		args    []string
+		want    mode
+		wantErr bool
+	}{
+		{args: nil, want: modeServe},
+		{args: []string{"-healthcheck"}, want: modeHealthcheck},
+		{args: []string{"-backup"}, want: modeBackup},
+		{args: []string{"-restore"}, want: modeRestore},
+		{args: []string{"-backup=false", "-restore"}, want: modeRestore},
+		{args: []string{"-backup", "-restore"}, wantErr: true},
+		{args: []string{"-healthcheck", "-backup"}, wantErr: true},
+		{args: []string{"-healthcheck", "-restore"}, wantErr: true},
+		{args: []string{"-unknown"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		got, err := parseMode(tt.args, io.Discard)
+		if (err != nil) != tt.wantErr || (err == nil && got != tt.want) {
+			t.Errorf("parseMode(%q) = %v, %v, want %v, error: %v", tt.args, got, err, tt.want, tt.wantErr)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 )
@@ -23,7 +24,8 @@ const maxConns = 4
 
 // Store is the open database.
 type Store struct {
-	db *sql.DB
+	db   *sql.DB
+	lock *os.File // shared, so that no restore replaces the file meanwhile
 }
 
 // Open opens the database at path, creating it and its directory if needed,
@@ -37,35 +39,39 @@ func Open(ctx context.Context, path string) (*Store, error) {
 }
 
 func open(ctx context.Context, path string, migrations fs.FS) (*Store, error) {
-	db, err := openDB(ctx, path)
+	db, held, err := openDB(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("opening database %q: %w", path, err)
 	}
 	if err := migrate(ctx, db, migrations); err != nil {
-		return nil, errors.Join(fmt.Errorf("migrating database %q: %w", path, err), db.Close())
+		return nil, errors.Join(fmt.Errorf("migrating database %q: %w", path, err), db.Close(), held.Close())
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, lock: held}, nil
 }
 
-func openDB(ctx context.Context, path string) (*sql.DB, error) {
+func openDB(ctx context.Context, path string) (*sql.DB, *os.File, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return nil, fmt.Errorf("resolving path: %w", err)
+		return nil, nil, fmt.Errorf("resolving path: %w", err)
 	}
 	if err := prepareFile(abs); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	held, err := lock(abs, syscall.LOCK_SH)
+	if err != nil {
+		return nil, nil, err
 	}
 	db, err := sql.Open("sqlite", dsn(abs))
 	if err != nil {
-		return nil, err
+		return nil, nil, errors.Join(err, held.Close())
 	}
 	db.SetMaxOpenConns(maxConns)
 	db.SetMaxIdleConns(maxConns)
 	// sql.Open is lazy: connect now, so a bad file fails here.
 	if err := db.PingContext(ctx); err != nil {
-		return nil, errors.Join(err, db.Close())
+		return nil, nil, errors.Join(err, db.Close(), held.Close())
 	}
-	return db, nil
+	return db, held, nil
 }
 
 // prepareFile makes sure only the owner can read the database. SQLite gives
@@ -112,6 +118,10 @@ func dsn(path string) string {
 		// lock halfway, so take it at the start.
 		"_txlock": {"immediate"},
 	}
+	return fileURI(path, q)
+}
+
+func fileURI(path string, q url.Values) string {
 	return (&url.URL{Scheme: "file", Path: path, RawQuery: q.Encode()}).String()
 }
 
@@ -127,7 +137,13 @@ func (s *Store) Ping(ctx context.Context) error {
 
 // Close closes the database.
 func (s *Store) Close() error {
-	if err := s.db.Close(); err != nil {
+	// The lock goes last, after the database is closed.
+	err := s.db.Close()
+	// Closing twice is harmless, as it is for the database.
+	if lockErr := s.lock.Close(); !errors.Is(lockErr, os.ErrClosed) {
+		err = errors.Join(err, lockErr)
+	}
+	if err != nil {
 		return fmt.Errorf("closing database: %w", err)
 	}
 	return nil
