@@ -68,6 +68,18 @@ jobs:
         run: make up
       - name: Health endpoint
         run: curl -fsS http://127.0.0.1:8086/healthz
+      - name: Database is ready and survives a new container
+        run: |
+          applied() {
+            docker compose cp api:/data "$RUNNER_TEMP/$1" >&2
+            sqlite3 "$RUNNER_TEMP/$1/live.db" 'SELECT applied_at FROM schema_migrations WHERE version = 1'
+          }
+          curl -fsS http://127.0.0.1:8086/readyz
+          before=$(applied before)
+          make down up
+          curl -fsS http://127.0.0.1:8086/readyz
+          test -n "$before"
+          test "$(applied after)" = "$before"
 
   vuln:
     runs-on: ubuntu-latest
