@@ -19,6 +19,7 @@ import (
 
 	"github.com/pfsantosdasilva/live-service-screen/internal/auth"
 	"github.com/pfsantosdasilva/live-service-screen/internal/config"
+	"github.com/pfsantosdasilva/live-service-screen/internal/control"
 	"github.com/pfsantosdasilva/live-service-screen/internal/httpapi"
 	"github.com/pfsantosdasilva/live-service-screen/internal/kvclient"
 	"github.com/pfsantosdasilva/live-service-screen/internal/live"
@@ -219,6 +220,8 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		Auth:                auth.New(db, auth.Options{}),
 		InsecureCookie:      !cfg.CookieSecure,
 		TrustCFConnectingIP: cfg.TrustCFConnectingIP,
+
+		Control: control.New(hub, control.SampleOrder{}),
 	})
 	return serve(ctx, newServer(h, log), ln, shutdownTimeout)
 }

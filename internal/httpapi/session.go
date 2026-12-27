@@ -15,7 +15,7 @@ import (
 	"github.com/pfsantosdasilva/live-service-screen/internal/auth"
 )
 
-const maxLoginBody = 4 << 10
+const maxBody = 4 << 10
 
 // Auth checks logins and sessions; *auth.Service has it.
 type Auth interface {
@@ -78,18 +78,16 @@ func (d Deps) requireSession(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (d Deps) login(w http.ResponseWriter, r *http.Request) {
+// readJSON reads a body that is exactly one object with known fields into v.
+// If it cannot, it answers, naming the expected shape, and returns false.
+func readJSON(w http.ResponseWriter, r *http.Request, v any, shape string) bool {
 	if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
-		return
+		return false
 	}
-	var body struct {
-		Name     string `json:"name"`
-		Password string `json:"password"`
-	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLoginBody))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
-	err := dec.Decode(&body)
+	err := dec.Decode(v)
 	if err == nil {
 		// Only the end of the body may follow the object.
 		if _, err = dec.Token(); errors.Is(err, io.EOF) {
@@ -101,10 +99,25 @@ func (d Deps) login(w http.ResponseWriter, r *http.Request) {
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		writeError(w, http.StatusRequestEntityTooLarge, "body_too_large", "Request body is too large")
-		return
+		return false
 	}
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", `Body must be {"name": "...", "password": "..."}`)
+		writeInvalidBody(w, shape)
+		return false
+	}
+	return true
+}
+
+func writeInvalidBody(w http.ResponseWriter, shape string) {
+	writeError(w, http.StatusBadRequest, "invalid_body", "Body must be "+shape)
+}
+
+func (d Deps) login(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name     string `json:"name"`
+		Password string `json:"password"`
+	}
+	if !readJSON(w, r, &body, `{"name": "...", "password": "..."}`) {
 		return
 	}
 
