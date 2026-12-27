@@ -26,6 +26,8 @@ curl -N http://127.0.0.1:8086/v1/live/stream
 `make dev` starts only the web server. Without the key-value server it still serves, but `/readyz` answers 503.
 `GET /v1/live/stream` sends the current slide state, then each change, as Server-Sent Events.
 
+Two pages follow it: `/telao` for the projector and `/` for members' phones.
+
 With Docker Compose:
 
 ```sh
