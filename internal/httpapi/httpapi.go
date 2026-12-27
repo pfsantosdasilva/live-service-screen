@@ -78,6 +78,7 @@ func New(d Deps) http.Handler {
 	}
 	get("/{$}", web.Page("follow.html"))
 	get("/telao", web.Page("telao.html"))
+	get("/controle", web.Page("controle.html"))
 	get("/assets/{file}", web.Asset(notFound))
 	mux.HandleFunc("/", notFound)
 	return wrap(d.Logger, mux)

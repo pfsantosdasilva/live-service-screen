@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Controle — IDPB Padre Paraíso</title>
+<link rel="stylesheet" href="/assets/controle.css">
+<script src="/assets/stream.js" defer></script>
+<script src="/assets/controle.js" defer></script>
+</head>
+<body>
+<main id="login" hidden>
+<h1>Controle do telão</h1>
+<form id="login-form" method="post">
+<fieldset>
+<legend>Conta</legend>
+<label class="choice"><input type="radio" name="name" value="lider" checked> Líder</label>
+<label class="choice"><input type="radio" name="name" value="reserva"> Reserva</label>
+</fieldset>
+<input id="username" type="text" autocomplete="username" value="lider" hidden>
+<label for="password">Senha</label>
+<input id="password" type="password" autocomplete="current-password" required>
+<button id="reveal" type="button" aria-pressed="false">Mostrar senha</button>
+<button id="login-button" type="submit">Entrar</button>
+</form>
+<p id="login-message" role="status" aria-live="polite"></p>
+</main>
+
+<div id="control" hidden>
+<header>
+<h1 id="title"></h1>
+<button id="logout" type="button">Sair</button>
+</header>
+<p id="notice" role="status" hidden>Reconectando…</p>
+<section aria-labelledby="current-heading">
+<h2 id="current-heading">Na tela agora</h2>
+<p id="blank-mark" role="status" hidden>Tela apagada</p>
+<p id="current-text" class="slide"></p>
+<p id="current-label" class="caption"></p>
+</section>
+<section class="preview" aria-labelledby="next-heading">
+<h2 id="next-heading">A seguir</h2>
+<p id="next-text" class="slide"></p>
+<p id="next-label" class="caption"></p>
+</section>
+<section aria-labelledby="order-heading">
+<h2 id="order-heading">Programação</h2>
+<div id="order"></div>
+</section>
+<div id="bar">
+<p id="message" role="status" aria-live="polite"></p>
+<button id="previous" type="button" disabled>Anterior</button>
+<button id="blank" type="button" disabled>Apagar tela</button>
+<button id="next" type="button" disabled>Próximo</button>
+</div>
+</div>
+<noscript><p>Ative o JavaScript para controlar o telão.</p></noscript>
+</body>
+</html>

@@ -27,11 +27,14 @@ func TestPages(t *testing.T) {
 	}{
 		{"/", html, true},
 		{"/telao", html, true},
+		{"/controle", html, true},
 		{"/assets/stream.js", js, false},
 		{"/assets/follow.js", js, false},
 		{"/assets/telao.js", js, false},
+		{"/assets/controle.js", js, false},
 		{"/assets/follow.css", css, false},
 		{"/assets/telao.css", css, false},
+		{"/assets/controle.css", css, false},
 	} {
 		res := do(http.MethodGet, tt.path, "")
 		if res.Code != 200 || res.Body.Len() == 0 || res.Header().Get("Content-Type") != tt.contentType ||
@@ -53,7 +56,7 @@ func TestPages(t *testing.T) {
 	}
 
 	for _, path := range []string{
-		"/nope", "/index.html", "/telao/", "/follow.html", "/assets/", "/assets/nope.js",
+		"/nope", "/index.html", "/telao/", "/follow.html", "/controle/", "/controle.html", "/assets/", "/assets/nope.js",
 		"/assets/..%2ftelao.html", "/assets/%2e%2e%2fweb.go", "/assets/a/b",
 	} {
 		res := do(http.MethodGet, path, "")
