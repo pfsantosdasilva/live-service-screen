@@ -15,6 +15,9 @@ type Config struct {
 	LogLevel slog.Level
 	DBPath   string // file of the SQLite database
 	KVAddr   string // where to reach the key-value server
+
+	CookieSecure        bool // false only for plain HTTP
+	TrustCFConnectingIP bool // take the client address from CF-Connecting-IP
 }
 
 // Load reads settings through getenv (os.Getenv in production). An unset value
@@ -22,7 +25,7 @@ type Config struct {
 // with a setting it silently ignored.
 func Load(getenv func(string) string) (Config, error) {
 	// Loopback by default: exposing the server is an explicit choice.
-	cfg := Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo, DBPath: "data/live.db", KVAddr: "127.0.0.1:6390"}
+	cfg := Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo, DBPath: "data/live.db", KVAddr: "127.0.0.1:6390", CookieSecure: true}
 
 	if err := address(getenv, "HTTP_ADDR", &cfg.Addr); err != nil {
 		return Config{}, err
@@ -31,6 +34,12 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	if err := logLevel(getenv, &cfg.LogLevel); err != nil {
+		return Config{}, err
+	}
+	if err := boolean(getenv, "COOKIE_SECURE", &cfg.CookieSecure); err != nil {
+		return Config{}, err
+	}
+	if err := boolean(getenv, "TRUST_CF_CONNECTING_IP", &cfg.TrustCFConnectingIP); err != nil {
 		return Config{}, err
 	}
 	if v := getenv("DB_PATH"); v != "" {
@@ -77,6 +86,20 @@ func address(getenv func(string) string, name string, addr *string) error {
 		return fmt.Errorf("%s: port %q is not between 1 and 65535", name, port)
 	}
 	*addr = v
+	return nil
+}
+
+// boolean overwrites b with the true or false in the variable name, if set.
+func boolean(getenv func(string) string, name string, b *bool) error {
+	v := getenv(name)
+	if v == "" {
+		return nil
+	}
+	parsed, err := strconv.ParseBool(v)
+	if err != nil {
+		return fmt.Errorf("%s: %q is not true or false", name, v)
+	}
+	*b = parsed
 	return nil
 }
 

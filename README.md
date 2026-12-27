@@ -36,6 +36,20 @@ curl http://127.0.0.1:8086/healthz
 make down
 ```
 
+## Accounts
+
+Only two accounts can control the screens, `lider` and `reserva`. There is no sign-up. Set their passwords (12 to
+128 bytes) on the machine that runs the server:
+
+```sh
+make up
+make password ACCOUNT=lider    # asks twice, without showing what you type
+```
+
+`POST /v1/session` with `{"name":"lider","password":"..."}` logs in, `GET` shows who is logged in and `DELETE` logs
+out. A session lasts 7 days, and changing a password ends that account's sessions. After 10 failed logins from one
+address in 15 minutes, that address has to wait. Over plain http, set `COOKIE_SECURE=false`.
+
 Settings are listed in [.env.example](.env.example). To run it on a server, see [docs/deploy.md](docs/deploy.md).
 
 ## License

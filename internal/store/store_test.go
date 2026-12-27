@@ -58,7 +58,7 @@ func TestOpenMigratesOnce(t *testing.T) {
 
 	s := openStore(t, path)
 	first := queryStrings(t, s, applied)
-	if len(first) != 1 || !strings.HasPrefix(first[0], "1 application_id ") {
+	if len(first) != 2 || !strings.HasPrefix(first[0], "1 application_id ") {
 		t.Fatalf("applied = %q", first)
 	}
 	if got := queryStrings(t, s, "PRAGMA application_id"); !slices.Equal(got, []string{"1279874629"}) {
@@ -120,7 +120,7 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 
 func TestNewerDatabaseIsRefused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "live.db")
-	s, err := open(context.Background(), path, files("SELECT 1;", "SELECT 2;"))
+	s, err := open(context.Background(), path, files("SELECT 1;", "SELECT 2;", "SELECT 3;"))
 	if err != nil {
 		t.Fatal(err)
 	}

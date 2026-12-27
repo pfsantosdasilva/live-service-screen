@@ -17,8 +17,16 @@ Tunnel container connects out to Cloudflare, and visitors arrive through it.
    in `.env`.
 3. Start everything with `make public`. The tunnel now shows as healthy in Cloudflare, but it has no hostname yet, so
    nothing is public.
-4. Create a Cloudflare Access application for the hostname, and keep it until the service is ready for the public.
-5. Give the tunnel that public hostname, with the service URL `http://api:8086`. Doing this last means the service is
+4. Set the password of both accounts, each 12 to 128 bytes:
+
+   ```sh
+   make password ACCOUNT=lider
+   make password ACCOUNT=reserva
+   ```
+
+   Run the same command to change one later. That ends the sessions of that account.
+5. Create a Cloudflare Access application for the hostname, and keep it until the service is ready for the public.
+6. Give the tunnel that public hostname, with the service URL `http://api:8086`. Doing this last means the service is
    never reachable without the login.
 
 ## Update

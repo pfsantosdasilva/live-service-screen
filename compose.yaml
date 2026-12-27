@@ -20,6 +20,11 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DB_PATH: /data/live.db
       KV_ADDR: "kv:6390"
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      # Safe here: the port is loopback only, so visitors come through cloudflared.
+      TRUST_CF_CONNECTING_IP: "true"
+      # A password hash takes 19 MiB: collect before the limit below is near.
+      GOMEMLIMIT: 90MiB
     # Only orders the start: api stays up if kv stops or restarts later.
     depends_on:
       kv:
