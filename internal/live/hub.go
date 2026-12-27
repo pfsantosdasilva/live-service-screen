@@ -3,6 +3,7 @@ package live
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -20,6 +21,13 @@ const (
 const (
 	minRetry = 100 * time.Millisecond
 	maxRetry = 5 * time.Second
+)
+
+var (
+	// ErrStale says that the state changed since the version the caller saw.
+	ErrStale = errors.New("live: the state has changed")
+	// ErrUnavailable says that the key-value server did not take the state.
+	ErrUnavailable = errors.New("live: the key-value server is unavailable")
 )
 
 // KV is what the hub needs from the key-value client.
@@ -121,35 +129,42 @@ func (h *Hub) sync(ctx context.Context) error {
 			h.apply(s)
 		}
 	}
-	if latest := h.current(); latest.Version > stored.Version {
+	if latest := h.Current(); latest.Version > stored.Version {
 		return h.store(ctx, latest)
 	}
 	return nil
 }
 
-// Set shows s, whose Version is ignored, and returns it with the one assigned.
+// SetIf shows s, whose Version is ignored, if the state still has the expected
+// version, and returns s with the version assigned. Otherwise it changes nothing
+// and returns the current state with ErrStale.
 //
 // The state counts as changed once it is stored. If announcing it then fails,
-// Set still succeeds: the screens of this process get it directly, and any
+// SetIf still succeeds: the screens of this process get it directly, and any
 // other follower reads the key when it subscribes again. If storing fails, the
-// server may or may not have the state; the screens are not changed, and the
-// caller can safely try again.
-func (h *Hub) Set(ctx context.Context, s State) (State, error) {
+// error is ErrUnavailable and the server may or may not have the state; the
+// screens are not changed, and the caller can safely try again.
+func (h *Hub) SetIf(ctx context.Context, expected int64, s State) (State, error) {
 	if err := s.validate(); err != nil {
 		return State{}, fmt.Errorf("live: %w", err)
 	}
 	h.writing.Lock()
 	defer h.writing.Unlock()
 
+	current := h.Current()
+	if current.Version != expected {
+		return current, ErrStale
+	}
+
 	// The key-value server keeps its data in memory, and this process may
 	// restart too, so a plain counter would start again from zero and screens
 	// holding a high version would ignore every new slide. Following the clock
 	// survives that; previous+1 keeps the order within one millisecond or when
 	// the clock steps back.
-	s.Version = max(h.current().Version+1, h.assigned+1, h.now().UnixMilli())
+	s.Version = max(current.Version+1, h.assigned+1, h.now().UnixMilli())
 	h.assigned = s.Version
 	if err := h.store(ctx, s); err != nil {
-		return State{}, fmt.Errorf("live: %w", err)
+		return State{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	return s, nil
 }
@@ -170,7 +185,8 @@ func (h *Hub) store(ctx context.Context, s State) error {
 	return nil
 }
 
-func (h *Hub) current() State {
+// Current returns the state the screens show.
+func (h *Hub) Current() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.latest

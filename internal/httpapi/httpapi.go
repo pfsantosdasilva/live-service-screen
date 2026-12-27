@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/pfsantosdasilva/live-service-screen/internal/control"
 	"github.com/pfsantosdasilva/live-service-screen/internal/web"
 )
 
@@ -37,6 +38,9 @@ type Deps struct {
 	Auth                Auth
 	InsecureCookie      bool // for plain HTTP, as on a laptop with no certificate
 	TrustCFConnectingIP bool // only if nothing but Cloudflare reaches the server
+
+	// Control serves /v1/control; without it or Auth there is no such route.
+	Control *control.Controller
 }
 
 // New returns the handler for the whole server.
@@ -68,6 +72,9 @@ func New(d Deps) http.Handler {
 	}
 	if d.Auth != nil {
 		d.sessionRoutes(mux)
+		if d.Control != nil {
+			d.controlRoutes(mux)
+		}
 	}
 	get("/{$}", web.Page("follow.html"))
 	get("/telao", web.Page("telao.html"))

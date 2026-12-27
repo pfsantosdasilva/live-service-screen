@@ -113,6 +113,11 @@ func encode(t *testing.T, s State) []byte {
 	return b
 }
 
+// set writes over whatever the hub shows now.
+func set(h *Hub, s State) (State, error) {
+	return h.SetIf(context.Background(), h.Current().Version, s)
+}
+
 func quiet() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 func TestSetAssignsGrowingVersions(t *testing.T) {
@@ -127,7 +132,7 @@ func TestSetAssignsGrowingVersions(t *testing.T) {
 		t.Fatalf("first state = %+v, want nothing", got)
 	}
 	for _, want := range []int64{5000, 5001} {
-		s, err := h.Set(context.Background(), State{Item: "hymn-1", Version: 99999})
+		s, err := set(h, State{Item: "hymn-1", Version: 99999})
 		if err != nil || s.Version != want {
 			t.Fatalf("Set = %+v, %v; want version %d", s, err, want)
 		}
@@ -140,6 +145,24 @@ func TestSetAssignsGrowingVersions(t *testing.T) {
 	}
 }
 
+func TestSetIfStale(t *testing.T) {
+	f := newFake()
+	h := NewHub(f, quiet())
+	first, err := h.SetIf(context.Background(), 0, State{Item: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []int64{0, first.Version - 1, first.Version + 1} {
+		got, err := h.SetIf(context.Background(), expected, State{Item: "b"})
+		if !errors.Is(err, ErrStale) || got != first {
+			t.Fatalf("SetIf(%d) = %+v, %v; want %+v, ErrStale", expected, got, err, first)
+		}
+	}
+	if h.Current() != first || f.published != 1 || strings.Contains(f.stored(), `"item":"b"`) {
+		t.Fatalf("a stale write changed something: %s, published %d", f.stored(), f.published)
+	}
+}
+
 func TestSetFailures(t *testing.T) {
 	f := newFake()
 	h := NewHub(f, quiet())
@@ -148,20 +171,20 @@ func TestSetFailures(t *testing.T) {
 		"long id":        {Item: strings.Repeat("x", maxIDLen+1)},
 		"odd id":         {Service: "a b"},
 	} {
-		if _, err := h.Set(context.Background(), s); err == nil {
+		if _, err := set(h, s); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
 	}
 
 	f.sets = 1
-	if _, err := h.Set(context.Background(), State{Item: "a"}); err == nil || h.current() != nothing {
-		t.Fatalf("failed SET: error %v, state %+v", err, h.current())
+	if _, err := set(h, State{Item: "a"}); !errors.Is(err, ErrUnavailable) || h.Current() != nothing {
+		t.Fatalf("failed SET: error %v, state %+v", err, h.Current())
 	}
 
 	f.publishErr = errDown
-	s, err := h.Set(context.Background(), State{Item: "b"})
-	if err != nil || h.current() != s {
-		t.Fatalf("failed PUBLISH: %+v, %v; screens have %+v", s, err, h.current())
+	s, err := set(h, State{Item: "b"})
+	if err != nil || h.Current() != s {
+		t.Fatalf("failed PUBLISH: %+v, %v; screens have %+v", s, err, h.Current())
 	}
 }
 
@@ -200,7 +223,7 @@ func TestPublishedStates(t *testing.T) {
 	handler.Message(stateChannel, encode(t, State{Item: "old", Version: 9}))
 	handler.Message(stateChannel, encode(t, State{Item: "same", Version: 10}))
 
-	if got := h.current(); got.Item != "a" || got.Version != 10 {
+	if got := h.Current(); got.Item != "a" || got.Version != 10 {
 		t.Fatalf("state = %+v", got)
 	}
 	if !strings.Contains(logs.String(), "ignoring a published state") {
@@ -235,7 +258,7 @@ func TestSync(t *testing.T) {
 			(<-f.handler).Established()
 
 			eventually(t, func() bool {
-				return h.current().Item == tt.want && strings.Contains(f.stored(), `"item":"`+tt.want+`"`)
+				return h.Current().Item == tt.want && strings.Contains(f.stored(), `"item":"`+tt.want+`"`)
 			})
 		})
 	}
@@ -244,7 +267,7 @@ func TestSync(t *testing.T) {
 func TestSyncWithNothingWritesNothing(t *testing.T) {
 	f := newFake()
 	h := NewHub(f, quiet())
-	if err := h.sync(context.Background()); err != nil || f.stored() != "" || h.current() != nothing {
+	if err := h.sync(context.Background()); err != nil || f.stored() != "" || h.Current() != nothing {
 		t.Fatalf("sync: %v, stored %q", err, f.stored())
 	}
 }
@@ -279,7 +302,7 @@ func TestWithServer(t *testing.T) {
 	states, unwatch := h.Watch()
 	defer unwatch()
 	next(t, states)
-	if _, err := h.Set(context.Background(), State{Item: "lost"}); err == nil {
+	if _, err := set(h, State{Item: "lost"}); err == nil {
 		t.Fatal("Set succeeded without a server")
 	}
 
@@ -287,7 +310,7 @@ func TestWithServer(t *testing.T) {
 	// The first command may meet the connection that failed above.
 	var shown State
 	eventually(t, func() bool {
-		s, err := h.Set(context.Background(), State{Service: "sunday", Item: "hymn-1", Slide: 2})
+		s, err := set(h, State{Service: "sunday", Item: "hymn-1", Slide: 2})
 		shown = s
 		return err == nil
 	})

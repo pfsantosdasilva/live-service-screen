@@ -50,6 +50,30 @@ make password ACCOUNT=lider    # asks twice, without showing what you type
 out. A session lasts 7 days, and changing a password ends that account's sessions. After 10 failed logins from one
 address in 15 minutes, that address has to wait. Over plain http, set `COOKIE_SECURE=false`.
 
+## Control
+
+A logged-in account moves the slides. For now the order of service is a small built-in sample.
+
+| Route | Body |
+| --- | --- |
+| `GET /v1/control` | none; returns the current state and the order |
+| `POST /v1/control/next`, `POST /v1/control/previous` | `{"version": N}` |
+| `POST /v1/control/goto` | `{"version": N, "item": "exemplo-leitura", "slide": 0}` |
+| `POST /v1/control/blank` | `{"version": N, "blank": true}` |
+
+`version` is the one in the state you saw. If someone else changed the screens since, the answer is 409 with the
+current state, and nothing changes. This keeps two people from moving the slides twice.
+
+```sh
+curl -c cookies.txt -H 'Content-Type: application/json' \
+  -d '{"name":"lider","password":"your password"}' http://127.0.0.1:8086/v1/session
+curl -b cookies.txt http://127.0.0.1:8086/v1/control
+curl -b cookies.txt -H 'Content-Type: application/json' \
+  -d '{"version":0}' http://127.0.0.1:8086/v1/control/next
+```
+
+With `make dev`, start it with `COOKIE_SECURE=false` so that curl keeps the cookie over plain http.
+
 Settings are listed in [.env.example](.env.example). To run it on a server, see [docs/deploy.md](docs/deploy.md).
 
 ## License
