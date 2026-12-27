@@ -4,18 +4,26 @@ x-hardening: &hardening
   security_opt: ["no-new-privileges:true"]
   tmpfs: [/tmp]
 
+# api and kv run different programs from the same build.
+x-build: &build
+  context: .
+  args:
+    VERSION: ${VERSION:-dev}
+
 services:
   api:
     <<: *hardening
-    build:
-      context: .
-      args:
-        VERSION: ${VERSION:-dev}
+    build: *build
     restart: unless-stopped
     environment:
       HTTP_ADDR: ":8086"
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DB_PATH: /data/live.db
+      KV_ADDR: "kv:6390"
+    # Only orders the start: api stays up if kv stops or restarts later.
+    depends_on:
+      kv:
+        condition: service_healthy
     volumes:
       - data:/data
     ports:
@@ -29,6 +37,27 @@ services:
     mem_limit: 128m
     cpus: 0.5
     pids_limit: 100
+
+  # The live state, in memory. It has no authentication, so it publishes no
+  # port: only this Compose network reaches it.
+  kv:
+    <<: *hardening
+    build: *build
+    entrypoint: ["/kvd"]
+    restart: unless-stopped
+    environment:
+      KV_ADDR: ":6390"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      GOMEMLIMIT: 100MiB
+    healthcheck:
+      test: ["CMD", "/kvd", "-healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 50
 
   # Only starts with `--profile public`. It opens an outbound connection to
   # Cloudflare, so the server needs no port open to the internet.
