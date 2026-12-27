@@ -19,8 +19,14 @@ const (
 
 // conn is one client. One goroutine reads and runs its commands.
 type conn struct {
-	nc           net.Conn
-	store        *Store
+	nc         net.Conn
+	store      *Store
+	hub        *hub
+	queueLen   int
+	queueBytes int
+	// sub is set while the connection has subscriptions. Only the reading
+	// goroutine uses the field.
+	sub          *subscriber
 	idleTimeout  time.Duration
 	writeTimeout time.Duration
 
@@ -39,16 +45,18 @@ type conn struct {
 // or the server stops.
 func (c *conn) serve() error {
 	r := resp.NewReader(c, resp.Limits{})
+	defer c.leaveSubscribed()
 	for c.renewReadDeadline() {
 		args, err := r.ReadCommand()
 		if err != nil {
 			var pe *resp.ProtocolError
 			if errors.As(err, &pe) {
+				c.leaveSubscribed() // so that the error is the last thing sent
 				c.refuse("ERR Protocol error: " + pe.Msg)
 			}
 			return err
 		}
-		if err := c.send(dispatch(c, args)); err != nil {
+		if err := c.deliver(dispatch(c, args)); err != nil {
 			return err
 		}
 	}
@@ -59,10 +67,70 @@ func (c *conn) serve() error {
 // buffered input is used up, so replies to pipelined commands leave together,
 // and none is held back while waiting for the peer.
 func (c *conn) Read(p []byte) (int, error) {
-	if err := c.flush(); err != nil {
-		return 0, err
+	// While subscribed the writer goroutine flushes, and waiting for it here
+	// would delay PING.
+	if c.sub == nil {
+		if err := c.flush(); err != nil {
+			return 0, err
+		}
 	}
 	return c.nc.Read(p)
+}
+
+// deliver sends the reply of a command, behind what is already queued when
+// subscribed. A full queue makes the reader wait, which only slows this client.
+func (c *conn) deliver(r reply) error {
+	switch {
+	case r == nil:
+		return nil
+	case c.sub == nil:
+		return c.send(r)
+	}
+	select {
+	case c.sub.out <- push{r: r}:
+		return nil
+	case <-c.sub.done:
+		return net.ErrClosed
+	}
+}
+
+func (c *conn) enterSubscribed() {
+	s := &subscriber{
+		out:      make(chan push, c.queueLen),
+		done:     make(chan struct{}),
+		maxBytes: int64(c.queueBytes),
+		kill:     func() { _ = c.nc.Close() },
+		channels: map[string]struct{}{},
+	}
+	c.sub = s
+	go c.writeQueue(s)
+}
+
+// leaveSubscribed removes the subscriptions and returns once the writer has
+// sent what was queued, or given up on the peer.
+func (c *conn) leaveSubscribed() {
+	if c.sub == nil {
+		return
+	}
+	c.hub.leave(c.sub)
+	close(c.sub.out) // publishers can no longer reach it
+	<-c.sub.done
+	c.sub = nil
+}
+
+func (c *conn) writeQueue(s *subscriber) {
+	defer close(s.done)
+	for p := range s.out {
+		err := c.send(p.r)
+		if err == nil && len(s.out) == 0 {
+			err = c.flush()
+		}
+		if err != nil {
+			_ = c.nc.Close() // also wakes the reader
+			return
+		}
+		s.queued.Add(-int64(p.size))
+	}
 }
 
 // renewReadDeadline gives the next command, as a whole, idleTimeout to arrive,
