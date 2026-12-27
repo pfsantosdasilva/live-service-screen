@@ -41,12 +41,16 @@ type ServerOptions struct {
 	WriteTimeout    time.Duration
 	ShutdownTimeout time.Duration
 	SweepInterval   time.Duration
-	Logger          *slog.Logger
+	// QueueLen and QueueBytes bound what waits to be sent to one subscriber.
+	QueueLen   int
+	QueueBytes int
+	Logger     *slog.Logger
 }
 
 // Server serves a Store over TCP.
 type Server struct {
 	store *Store
+	hub   *hub
 	opts  ServerOptions
 
 	mu    sync.Mutex
@@ -71,10 +75,16 @@ func NewServer(store *Store, o ServerOptions) *Server {
 	if o.SweepInterval <= 0 {
 		o.SweepInterval = defaultSweepInterval
 	}
+	if o.QueueLen <= 0 {
+		o.QueueLen = DefaultQueueLen
+	}
+	if o.QueueBytes <= 0 {
+		o.QueueBytes = DefaultQueueBytes
+	}
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Server{store: store, opts: o, conns: map[*conn]struct{}{}}
+	return &Server{store: store, hub: newHub(), opts: o, conns: map[*conn]struct{}{}}
 }
 
 // Serve accepts connections on ln until ctx is done, then closes ln and every
@@ -130,6 +140,9 @@ func (s *Server) start(nc net.Conn) {
 	c := &conn{
 		nc:           nc,
 		store:        s.store,
+		hub:          s.hub,
+		queueLen:     s.opts.QueueLen,
+		queueBytes:   s.opts.QueueBytes,
 		idleTimeout:  s.opts.IdleTimeout,
 		writeTimeout: s.opts.WriteTimeout,
 		w:            resp.NewWriter(nc),

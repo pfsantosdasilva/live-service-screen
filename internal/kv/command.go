@@ -22,7 +22,14 @@ var commands = map[string]command{
 	"SET":    {2, 2, set},
 	"DEL":    {1, -1, del},
 	"EXPIRE": {2, 2, expire},
+
+	"PUBLISH": {2, 2, publish},
+	// These two queue their own replies and may return nil.
+	"SUBSCRIBE":   {1, -1, subscribe},
+	"UNSUBSCRIBE": {0, -1, unsubscribe},
 }
+
+var allowedSubscribed = map[string]bool{"PING": true, "SUBSCRIBE": true, "UNSUBSCRIBE": true}
 
 // dispatch runs one command. args has at least the name. Error replies are
 // built only from our own text, never from what the peer sent.
@@ -31,6 +38,9 @@ func dispatch(c *conn, args [][]byte) reply {
 	cmd, ok := commands[name]
 	if !ok {
 		return errorReply("ERR unknown command")
+	}
+	if c.sub != nil && !allowedSubscribed[name] {
+		return errorReply("ERR only SUBSCRIBE, UNSUBSCRIBE and PING are allowed while subscribed")
 	}
 	args = args[1:]
 	if len(args) < cmd.minArgs || (cmd.maxArgs >= 0 && len(args) > cmd.maxArgs) {
@@ -47,7 +57,19 @@ func integerReply(n int64) reply { return func(w *resp.Writer) { w.WriteInteger(
 
 func bulkReply(b []byte) reply { return func(w *resp.Writer) { w.WriteBulk(b) } }
 
-func ping(_ *conn, args [][]byte) reply {
+func ping(c *conn, args [][]byte) reply {
+	// A subscriber gets an array, so that it cannot be taken for a message.
+	if c.sub != nil {
+		var msg []byte
+		if len(args) == 1 {
+			msg = args[0]
+		}
+		return func(w *resp.Writer) {
+			w.WriteArrayHeader(2)
+			w.WriteBulk([]byte("pong"))
+			w.WriteBulk(msg)
+		}
+	}
 	if len(args) == 1 {
 		return bulkReply(args[0])
 	}
@@ -86,4 +108,52 @@ func expire(c *conn, args [][]byte) reply {
 		return integerReply(1)
 	}
 	return integerReply(0)
+}
+
+func publish(c *conn, args [][]byte) reply {
+	// The arguments are fresh copies from the reader that nothing changes, so
+	// they can be shared with the subscribers.
+	return integerReply(int64(c.hub.publish(args[0], args[1])))
+}
+
+func subscribe(c *conn, args [][]byte) reply {
+	names := make([]string, len(args))
+	for i, a := range args {
+		if len(a) > MaxChannelNameLen {
+			return errorReply("ERR channel name too long")
+		}
+		names[i] = string(a)
+	}
+	entering := c.sub == nil
+	if entering {
+		c.enterSubscribed()
+	}
+	if !c.hub.subscribe(c.sub, names) {
+		if entering {
+			c.leaveSubscribed()
+		}
+		return errorReply("ERR too many channels")
+	}
+	return nil
+}
+
+func unsubscribe(c *conn, args [][]byte) reply {
+	names := make([]string, len(args))
+	for i, a := range args {
+		names[i] = string(a)
+	}
+	if c.sub == nil {
+		if len(names) == 0 {
+			return confirmation("unsubscribe", nil, 0)
+		}
+		return func(w *resp.Writer) {
+			for _, name := range names {
+				confirmation("unsubscribe", &name, 0)(w)
+			}
+		}
+	}
+	if c.hub.unsubscribe(c.sub, names) == 0 {
+		c.leaveSubscribed()
+	}
+	return nil
 }
