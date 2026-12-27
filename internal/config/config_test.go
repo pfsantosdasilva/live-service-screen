@@ -47,3 +47,36 @@ func TestLoad(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadKV(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    KV
+		wantErr string
+	}{
+		{name: "defaults", want: KV{Addr: "127.0.0.1:6390", LogLevel: slog.LevelInfo}},
+		{
+			name: "all set",
+			env:  map[string]string{"KV_ADDR": "127.0.0.1:7000", "LOG_LEVEL": "warn"},
+			want: KV{Addr: "127.0.0.1:7000", LogLevel: slog.LevelWarn},
+		},
+		{name: "address without port", env: map[string]string{"KV_ADDR": "localhost"}, wantErr: "KV_ADDR"},
+		{name: "port zero", env: map[string]string{"KV_ADDR": ":0"}, wantErr: "KV_ADDR"},
+		{name: "unknown log level", env: map[string]string{"LOG_LEVEL": "loud"}, wantErr: "LOG_LEVEL"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := LoadKV(func(k string) string { return tt.env[k] })
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want one naming %s", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("got %+v, %v; want %+v", got, err, tt.want)
+			}
+		})
+	}
+}

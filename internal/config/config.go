@@ -23,20 +23,11 @@ func Load(getenv func(string) string) (Config, error) {
 	// Loopback by default: exposing the server is an explicit choice.
 	cfg := Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo, DBPath: "data/live.db"}
 
-	if v := getenv("HTTP_ADDR"); v != "" {
-		_, port, err := net.SplitHostPort(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("HTTP_ADDR: %w", err)
-		}
-		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
-			return Config{}, fmt.Errorf("HTTP_ADDR: port %q is not between 1 and 65535", port)
-		}
-		cfg.Addr = v
+	if err := address(getenv, "HTTP_ADDR", &cfg.Addr); err != nil {
+		return Config{}, err
 	}
-	if v := getenv("LOG_LEVEL"); v != "" {
-		if err := cfg.LogLevel.UnmarshalText([]byte(v)); err != nil {
-			return Config{}, fmt.Errorf("LOG_LEVEL: %w", err)
-		}
+	if err := logLevel(getenv, &cfg.LogLevel); err != nil {
+		return Config{}, err
 	}
 	if v := getenv("DB_PATH"); v != "" {
 		// SQLite would read these as something other than a file on disk, and
@@ -47,4 +38,49 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.DBPath = v
 	}
 	return cfg, nil
+}
+
+// KV holds the validated settings of the key-value server.
+type KV struct {
+	Addr     string
+	LogLevel slog.Level
+}
+
+// LoadKV reads the key-value server settings, with the rules of Load.
+func LoadKV(getenv func(string) string) (KV, error) {
+	// Loopback by default: the server has no authentication.
+	cfg := KV{Addr: "127.0.0.1:6390", LogLevel: slog.LevelInfo}
+	if err := address(getenv, "KV_ADDR", &cfg.Addr); err != nil {
+		return KV{}, err
+	}
+	if err := logLevel(getenv, &cfg.LogLevel); err != nil {
+		return KV{}, err
+	}
+	return cfg, nil
+}
+
+// address overwrites addr with the listen address in the variable name, if set.
+func address(getenv func(string) string, name string, addr *string) error {
+	v := getenv(name)
+	if v == "" {
+		return nil
+	}
+	_, port, err := net.SplitHostPort(v)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+		return fmt.Errorf("%s: port %q is not between 1 and 65535", name, port)
+	}
+	*addr = v
+	return nil
+}
+
+func logLevel(getenv func(string) string, level *slog.Level) error {
+	if v := getenv("LOG_LEVEL"); v != "" {
+		if err := level.UnmarshalText([]byte(v)); err != nil {
+			return fmt.Errorf("LOG_LEVEL: %w", err)
+		}
+	}
+	return nil
 }
