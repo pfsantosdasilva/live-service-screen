@@ -118,14 +118,14 @@ func TestStream(t *testing.T) {
 	if got := event(t, r); got != "retry: 1500\n" {
 		t.Fatalf("first block = %q", got)
 	}
-	want := "event: state\nid: 0\ndata: {\"service\":\"\",\"item\":\"\",\"slide\":0,\"blank\":true,\"version\":0}\n"
+	want := "event: state\nid: 0\ndata: {\"service\":\"\",\"item\":\"\",\"slide\":0,\"text\":\"\",\"label\":\"\",\"blank\":true,\"version\":0}\n"
 	if got := event(t, r); got != want {
 		t.Fatalf("snapshot = %q", got)
 	}
 
 	time.Sleep(120 * time.Millisecond) // past the read timeout
 	f.show(live.State{Service: "sunday", Item: "hymn-1", Slide: 2, Version: 7})
-	want = "event: state\nid: 7\ndata: {\"service\":\"sunday\",\"item\":\"hymn-1\",\"slide\":2,\"blank\":false,\"version\":7}\n"
+	want = "event: state\nid: 7\ndata: {\"service\":\"sunday\",\"item\":\"hymn-1\",\"slide\":2,\"text\":\"\",\"label\":\"\",\"blank\":false,\"version\":7}\n"
 	if got := event(t, r); got != want {
 		t.Fatalf("change = %q", got)
 	}
@@ -140,8 +140,8 @@ func TestStreamHeartbeat(t *testing.T) {
 	event(t, r)
 	event(t, r)
 	for range 2 {
-		if got := event(t, r); got != ": heartbeat\n" {
-			t.Fatalf("got %q, want a heartbeat", got)
+		if got := event(t, r); got != "event: ping\ndata: {}\n" {
+			t.Fatalf("got %q, want a ping", got)
 		}
 	}
 }

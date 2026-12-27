@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/pfsantosdasilva/live-service-screen/internal/web"
 )
 
 // Check reports whether one dependency is ready. Run must honor ctx.
@@ -59,9 +61,10 @@ func New(d Deps) http.Handler {
 	if d.Live != nil {
 		get("/v1/live/stream", d.stream())
 	}
-	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
-		writeError(w, http.StatusNotFound, "not_found", "Resource not found")
-	})
+	get("/{$}", web.Page("follow.html"))
+	get("/telao", web.Page("telao.html"))
+	get("/assets/{file}", web.Asset(notFound))
+	mux.HandleFunc("/", notFound)
 	return wrap(d.Logger, mux)
 }
 
@@ -101,6 +104,10 @@ func runCheck(ctx context.Context, c Check, timeout time.Duration) error {
 	case <-ctx.Done():
 		return fmt.Errorf("check did not finish: %w", ctx.Err())
 	}
+}
+
+func notFound(w http.ResponseWriter, _ *http.Request) {
+	writeError(w, http.StatusNotFound, "not_found", "Resource not found")
 }
 
 func methodNotAllowed(w http.ResponseWriter, _ *http.Request) {

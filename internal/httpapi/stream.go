@@ -82,8 +82,9 @@ func (d Deps) stream() http.HandlerFunc {
 					return
 				}
 			case <-heartbeat.C:
-				// A comment: it keeps proxies from closing a quiet stream.
-				if !send(": heartbeat\n\n") {
+				// It keeps proxies from closing a quiet stream. An event, not a
+				// comment, so that the pages can tell a dead connection.
+				if !send("event: ping\ndata: {}\n\n") {
 					return
 				}
 			case <-r.Context().Done():
