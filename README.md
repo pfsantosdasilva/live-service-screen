@@ -22,6 +22,8 @@ make dev                             # Ctrl-C stops it
 curl http://127.0.0.1:8086/healthz   # in another terminal
 ```
 
+The key-value server runs on its own with `go run ./cmd/kvd` (127.0.0.1:6390).
+
 With Docker Compose:
 
 ```sh
