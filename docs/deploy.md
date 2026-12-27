@@ -15,9 +15,11 @@ Tunnel container connects out to Cloudflare, and visitors arrive through it.
 
 2. In Cloudflare Zero Trust, create a tunnel of type Cloudflared. Copy only its token into `CLOUDFLARE_TUNNEL_TOKEN`
    in `.env`.
-3. Restrict the hostname with a Cloudflare Access application until the service is ready for the public.
-4. Give the tunnel a public hostname with the service URL `http://api:8086`.
-5. Start everything with `make public`.
+3. Start everything with `make public`. The tunnel now shows as healthy in Cloudflare, but it has no hostname yet, so
+   nothing is public.
+4. Create a Cloudflare Access application for the hostname, and keep it until the service is ready for the public.
+5. Give the tunnel that public hostname, with the service URL `http://api:8086`. Doing this last means the service is
+   never reachable without the login.
 
 ## Update
 
