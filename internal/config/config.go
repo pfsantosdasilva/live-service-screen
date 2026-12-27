@@ -14,6 +14,7 @@ type Config struct {
 	Addr     string
 	LogLevel slog.Level
 	DBPath   string // file of the SQLite database
+	KVAddr   string // where to reach the key-value server
 }
 
 // Load reads settings through getenv (os.Getenv in production). An unset value
@@ -21,9 +22,12 @@ type Config struct {
 // with a setting it silently ignored.
 func Load(getenv func(string) string) (Config, error) {
 	// Loopback by default: exposing the server is an explicit choice.
-	cfg := Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo, DBPath: "data/live.db"}
+	cfg := Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo, DBPath: "data/live.db", KVAddr: "127.0.0.1:6390"}
 
 	if err := address(getenv, "HTTP_ADDR", &cfg.Addr); err != nil {
+		return Config{}, err
+	}
+	if err := address(getenv, "KV_ADDR", &cfg.KVAddr); err != nil {
 		return Config{}, err
 	}
 	if err := logLevel(getenv, &cfg.LogLevel); err != nil {
@@ -59,7 +63,7 @@ func LoadKV(getenv func(string) string) (KV, error) {
 	return cfg, nil
 }
 
-// address overwrites addr with the listen address in the variable name, if set.
+// address overwrites addr with the host:port in the variable name, if set.
 func address(getenv func(string) string, name string, addr *string) error {
 	v := getenv(name)
 	if v == "" {

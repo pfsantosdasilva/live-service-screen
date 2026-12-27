@@ -18,11 +18,13 @@ announcements forward from a phone, and the projector and every member's phone f
 With Go 1.27.5:
 
 ```sh
-make dev                             # Ctrl-C stops it
-curl http://127.0.0.1:8086/healthz   # in another terminal
+go run ./cmd/kvd                     # key-value server on 127.0.0.1:6390, keep it running
+make dev                             # web server, in another terminal
+curl -N http://127.0.0.1:8086/v1/live/stream
 ```
 
-The key-value server runs on its own with `go run ./cmd/kvd` (127.0.0.1:6390) and also does publish/subscribe.
+`make dev` starts only the web server. Without the key-value server it still serves, but `/readyz` answers 503.
+`GET /v1/live/stream` sends the current slide state, then each change, as Server-Sent Events.
 
 With Docker Compose:
 

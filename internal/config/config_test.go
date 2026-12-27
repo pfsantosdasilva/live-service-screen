@@ -13,17 +13,18 @@ func TestLoad(t *testing.T) {
 		want    Config
 		wantErr string
 	}{
-		{name: "defaults", want: Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo, DBPath: "data/live.db"}},
+		{name: "defaults", want: Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo, DBPath: "data/live.db", KVAddr: "127.0.0.1:6390"}},
 		{
 			name: "all set",
-			env:  map[string]string{"HTTP_ADDR": ":9000", "LOG_LEVEL": "debug", "DB_PATH": "/data/live.db"},
-			want: Config{Addr: ":9000", LogLevel: slog.LevelDebug, DBPath: "/data/live.db"},
+			env:  map[string]string{"HTTP_ADDR": ":9000", "LOG_LEVEL": "debug", "DB_PATH": "/data/live.db", "KV_ADDR": "kv:6390"},
+			want: Config{Addr: ":9000", LogLevel: slog.LevelDebug, DBPath: "/data/live.db", KVAddr: "kv:6390"},
 		},
 		{name: "address without port", env: map[string]string{"HTTP_ADDR": "localhost"}, wantErr: "HTTP_ADDR"},
 		{name: "port is not a number", env: map[string]string{"HTTP_ADDR": ":web"}, wantErr: "HTTP_ADDR"},
 		{name: "port zero", env: map[string]string{"HTTP_ADDR": ":0"}, wantErr: "HTTP_ADDR"},
 		{name: "port too large", env: map[string]string{"HTTP_ADDR": ":65536"}, wantErr: "HTTP_ADDR"},
 		{name: "unknown log level", env: map[string]string{"LOG_LEVEL": "loud"}, wantErr: "LOG_LEVEL"},
+		{name: "key-value address without port", env: map[string]string{"KV_ADDR": "kv"}, wantErr: "KV_ADDR"},
 		{name: "database in memory", env: map[string]string{"DB_PATH": ":memory:"}, wantErr: "DB_PATH"},
 		{name: "database as URI", env: map[string]string{"DB_PATH": "file:live.db"}, wantErr: "DB_PATH"},
 		{name: "database is a directory name", env: map[string]string{"DB_PATH": "data/"}, wantErr: "DB_PATH"},

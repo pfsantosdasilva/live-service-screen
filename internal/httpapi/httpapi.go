@@ -21,12 +21,30 @@ type Deps struct {
 	Logger       *slog.Logger
 	Checks       []Check
 	CheckTimeout time.Duration // per check; zero means one second
+
+	// Live feeds /v1/live/stream; without it there is no such route.
+	Live Live
+	// Closing ends the streams when it is closed: http.Server.Shutdown waits
+	// for them and they would never end on their own.
+	Closing            <-chan struct{}
+	MaxStreams         int           // zero means DefaultMaxStreams
+	Heartbeat          time.Duration // zero means DefaultHeartbeat
+	StreamWriteTimeout time.Duration // zero means DefaultStreamWriteTimeout
 }
 
 // New returns the handler for the whole server.
 func New(d Deps) http.Handler {
 	if d.CheckTimeout == 0 {
 		d.CheckTimeout = time.Second
+	}
+	if d.MaxStreams == 0 {
+		d.MaxStreams = DefaultMaxStreams
+	}
+	if d.Heartbeat == 0 {
+		d.Heartbeat = DefaultHeartbeat
+	}
+	if d.StreamWriteTimeout == 0 {
+		d.StreamWriteTimeout = DefaultStreamWriteTimeout
 	}
 	mux := http.NewServeMux()
 	get := func(path string, h http.HandlerFunc) {
@@ -38,6 +56,9 @@ func New(d Deps) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	get("/readyz", d.ready)
+	if d.Live != nil {
+		get("/v1/live/stream", d.stream())
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "Resource not found")
 	})

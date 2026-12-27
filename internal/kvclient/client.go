@@ -82,6 +82,12 @@ func (c *Client) Close() {
 	c.discard()
 }
 
+// Ping reports whether the server answers.
+func (c *Client) Ping(ctx context.Context) error {
+	_, err := c.do(ctx, resp.SimpleString, []byte("PING"))
+	return err
+}
+
 // Get returns the value of key and whether it exists.
 func (c *Client) Get(ctx context.Context, key string) ([]byte, bool, error) {
 	v, err := c.do(ctx, resp.BulkString, []byte("GET"), []byte(key))

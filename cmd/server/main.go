@@ -12,11 +12,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/pfsantosdasilva/live-service-screen/internal/config"
 	"github.com/pfsantosdasilva/live-service-screen/internal/httpapi"
+	"github.com/pfsantosdasilva/live-service-screen/internal/kvclient"
+	"github.com/pfsantosdasilva/live-service-screen/internal/live"
 	"github.com/pfsantosdasilva/live-service-screen/internal/store"
 )
 
@@ -143,7 +146,25 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 	}
 	log.Info("server started", "version", version, "addr", ln.Addr().String())
 
-	h := httpapi.New(httpapi.Deps{Logger: log, Checks: []httpapi.Check{{Name: "database", Run: db.Ping}}})
+	// Neither the client nor the hub needs the key-value server to be up: the
+	// server starts without it and catches up when it appears.
+	kv := kvclient.New(kvclient.Options{Addr: cfg.KVAddr})
+	hub := live.NewHub(kv, log)
+	hubCtx, stopHub := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() { _ = hub.Run(hubCtx) }) // only ever returns the context's error
+	defer func() {
+		stopHub()
+		wg.Wait()
+		kv.Close()
+	}()
+
+	h := httpapi.New(httpapi.Deps{
+		Logger:  log,
+		Checks:  []httpapi.Check{{Name: "database", Run: db.Ping}, {Name: "kv", Run: kv.Ping}},
+		Live:    hub,
+		Closing: ctx.Done(),
+	})
 	return serve(ctx, newServer(h, log), ln, shutdownTimeout)
 }
 
