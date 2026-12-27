@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/pfsantosdasilva/live-service-screen/internal/auth"
 	"github.com/pfsantosdasilva/live-service-screen/internal/config"
 	"github.com/pfsantosdasilva/live-service-screen/internal/httpapi"
 	"github.com/pfsantosdasilva/live-service-screen/internal/kvclient"
@@ -39,33 +41,54 @@ const (
 	modeHealthcheck
 	modeBackup
 	modeRestore
+	modeSetPassword
 )
 
-func parseMode(args []string, output io.Writer) (mode, error) {
+type command struct {
+	mode    mode
+	account string // whose password -set-password changes
+}
+
+func parseArgs(args []string, output io.Writer) (command, error) {
 	flags := flag.NewFlagSet("server", flag.ContinueOnError)
 	flags.SetOutput(output)
 	healthcheck := flags.Bool("healthcheck", false, "check that the running server answers /healthz, then exit")
 	backup := flags.Bool("backup", false, "write a snapshot of the database to standard output, then exit")
 	restore := flags.Bool("restore", false, "replace the database with a snapshot read from standard input, then exit")
+	account := flags.String("set-password", "", "set the password of `account` (lider or reserva), read from standard input, then exit")
 	if err := flags.Parse(args); err != nil {
-		return modeServe, err
+		return command{}, err
 	}
+	setPassword := false
+	flags.Visit(func(f *flag.Flag) { setPassword = setPassword || f.Name == "set-password" })
+
 	chosen, count := modeServe, 0
-	for m, set := range map[mode]bool{modeHealthcheck: *healthcheck, modeBackup: *backup, modeRestore: *restore} {
+	for m, set := range map[mode]bool{
+		modeHealthcheck: *healthcheck, modeBackup: *backup, modeRestore: *restore, modeSetPassword: setPassword,
+	} {
 		if set {
 			chosen, count = m, count+1
 		}
 	}
-	if count > 1 {
-		err := errors.New("-healthcheck, -backup and -restore cannot be combined")
-		_, _ = fmt.Fprintln(output, err)
-		return modeServe, err
+	// The messages do not repeat the arguments: someone may type a password there.
+	var err error
+	switch {
+	case count > 1:
+		err = errors.New("-healthcheck, -backup, -restore and -set-password cannot be combined")
+	case setPassword && !auth.IsAccount(*account):
+		err = errors.New("-set-password takes lider or reserva")
+	case setPassword && flags.NArg() > 0:
+		err = errors.New("-set-password takes only the account: the password is read from standard input")
 	}
-	return chosen, nil
+	if err != nil {
+		_, _ = fmt.Fprintln(output, err)
+		return command{}, err
+	}
+	return command{mode: chosen, account: *account}, nil
 }
 
 func main() {
-	chosen, err := parseMode(os.Args[1:], os.Stderr)
+	cmd, err := parseArgs(os.Args[1:], os.Stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return
 	}
@@ -80,12 +103,12 @@ func main() {
 	}
 	// With -backup, standard output carries the snapshot and nothing else.
 	logs := os.Stdout
-	if chosen == modeBackup || chosen == modeRestore {
+	if cmd.mode == modeBackup || cmd.mode == modeRestore || cmd.mode == modeSetPassword {
 		logs = os.Stderr
 	}
 	log := slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: cfg.LogLevel}))
 
-	switch chosen {
+	switch cmd.mode {
 	case modeHealthcheck:
 		if err := checkHealth(context.Background(), cfg.Addr); err != nil {
 			log.Error("healthcheck failed", "error", err)
@@ -106,6 +129,14 @@ func main() {
 			os.Exit(1)
 		}
 		log.Info("database restored", "previous_database", previous)
+		return
+	case modeSetPassword:
+		// No signal handling, for the same reason.
+		if err := setPassword(context.Background(), cfg, cmd.account, os.Stdin); err != nil {
+			log.Error("setting the password failed", "account", cmd.account, "error", err)
+			os.Exit(1)
+		}
+		log.Info("password set", "account", cmd.account)
 		return
 	}
 
@@ -128,6 +159,26 @@ func backup(cfg config.Config, w io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return store.Snapshot(ctx, cfg.DBPath, w)
+}
+
+// setPassword reads one line from r and sets it as the password of the account.
+// It works while the server runs.
+func setPassword(ctx context.Context, cfg config.Config, account string, r io.Reader) (err error) {
+	// Enough to tell that a password is too long, with its newline.
+	data, err := io.ReadAll(io.LimitReader(r, auth.MaxPasswordLen+2))
+	if err != nil {
+		return fmt.Errorf("reading the password: %w", err)
+	}
+	password := strings.TrimSuffix(string(data), "\n")
+	if strings.Contains(password, "\n") {
+		return errors.New("the password must be one line")
+	}
+	db, err := store.Open(ctx, cfg.DBPath)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	return auth.New(db, auth.Options{}).SetPassword(ctx, account, password)
 }
 
 // run serves until ctx is done. It returns instead of exiting, so that the
@@ -164,6 +215,10 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		Checks:  []httpapi.Check{{Name: "database", Run: db.Ping}, {Name: "kv", Run: kv.Ping}},
 		Live:    hub,
 		Closing: ctx.Done(),
+
+		Auth:                auth.New(db, auth.Options{}),
+		InsecureCookie:      !cfg.CookieSecure,
+		TrustCFConnectingIP: cfg.TrustCFConnectingIP,
 	})
 	return serve(ctx, newServer(h, log), ln, shutdownTimeout)
 }

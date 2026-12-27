@@ -32,6 +32,11 @@ type Deps struct {
 	MaxStreams         int           // zero means DefaultMaxStreams
 	Heartbeat          time.Duration // zero means DefaultHeartbeat
 	StreamWriteTimeout time.Duration // zero means DefaultStreamWriteTimeout
+
+	// Auth serves /v1/session; without it there is no such route.
+	Auth                Auth
+	InsecureCookie      bool // for plain HTTP, as on a laptop with no certificate
+	TrustCFConnectingIP bool // only if nothing but Cloudflare reaches the server
 }
 
 // New returns the handler for the whole server.
@@ -52,7 +57,7 @@ func New(d Deps) http.Handler {
 	get := func(path string, h http.HandlerFunc) {
 		mux.HandleFunc("GET "+path, h)
 		// Without a method this matches only what the line above does not.
-		mux.HandleFunc(path, methodNotAllowed)
+		mux.HandleFunc(path, methodNotAllowed("GET, HEAD"))
 	}
 	get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -60,6 +65,9 @@ func New(d Deps) http.Handler {
 	get("/readyz", d.ready)
 	if d.Live != nil {
 		get("/v1/live/stream", d.stream())
+	}
+	if d.Auth != nil {
+		d.sessionRoutes(mux)
 	}
 	get("/{$}", web.Page("follow.html"))
 	get("/telao", web.Page("telao.html"))
@@ -110,9 +118,11 @@ func notFound(w http.ResponseWriter, _ *http.Request) {
 	writeError(w, http.StatusNotFound, "not_found", "Resource not found")
 }
 
-func methodNotAllowed(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Allow", "GET, HEAD")
-	writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
+func methodNotAllowed(allow string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Allow", allow)
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
+	}
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {

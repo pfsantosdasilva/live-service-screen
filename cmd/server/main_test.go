@@ -7,12 +7,15 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/pfsantosdasilva/live-service-screen/internal/auth"
 	"github.com/pfsantosdasilva/live-service-screen/internal/config"
+	"github.com/pfsantosdasilva/live-service-screen/internal/store"
 )
 
 func TestRunErrors(t *testing.T) {
@@ -145,26 +148,80 @@ func TestServeShutdown(t *testing.T) {
 	}
 }
 
-func TestParseMode(t *testing.T) {
+func TestParseArgs(t *testing.T) {
 	tests := []struct {
 		args    []string
-		want    mode
+		want    command
 		wantErr bool
 	}{
-		{args: nil, want: modeServe},
-		{args: []string{"-healthcheck"}, want: modeHealthcheck},
-		{args: []string{"-backup"}, want: modeBackup},
-		{args: []string{"-restore"}, want: modeRestore},
-		{args: []string{"-backup=false", "-restore"}, want: modeRestore},
+		{args: nil, want: command{mode: modeServe}},
+		{args: []string{"-healthcheck"}, want: command{mode: modeHealthcheck}},
+		{args: []string{"-backup"}, want: command{mode: modeBackup}},
+		{args: []string{"-restore"}, want: command{mode: modeRestore}},
+		{args: []string{"-backup=false", "-restore"}, want: command{mode: modeRestore}},
+		{args: []string{"-set-password", "lider"}, want: command{mode: modeSetPassword, account: "lider"}},
+		{args: []string{"-set-password=reserva"}, want: command{mode: modeSetPassword, account: "reserva"}},
 		{args: []string{"-backup", "-restore"}, wantErr: true},
 		{args: []string{"-healthcheck", "-backup"}, wantErr: true},
 		{args: []string{"-healthcheck", "-restore"}, wantErr: true},
+		{args: []string{"-set-password", "lider", "-backup"}, wantErr: true},
+		{args: []string{"-healthcheck", "-set-password", "lider"}, wantErr: true},
+		{args: []string{"-restore", "-set-password", "lider"}, wantErr: true},
+		{args: []string{"-set-password"}, wantErr: true},
+		{args: []string{"-set-password", ""}, wantErr: true},
+		{args: []string{"-set-password", "admin"}, wantErr: true},
+		{args: []string{"-set-password", "lider", "typed-here"}, wantErr: true},
 		{args: []string{"-unknown"}, wantErr: true},
 	}
 	for _, tt := range tests {
-		got, err := parseMode(tt.args, io.Discard)
+		var output strings.Builder
+		got, err := parseArgs(tt.args, &output)
 		if (err != nil) != tt.wantErr || (err == nil && got != tt.want) {
-			t.Errorf("parseMode(%q) = %v, %v, want %v, error: %v", tt.args, got, err, tt.want, tt.wantErr)
+			t.Errorf("parseArgs(%q) = %v, %v, want %v, error: %v", tt.args, got, err, tt.want, tt.wantErr)
 		}
+		if strings.Contains(output.String(), "typed-here") {
+			t.Errorf("parseArgs(%q) printed an argument: %s", tt.args, output.String())
+		}
+	}
+}
+
+func TestSetPassword(t *testing.T) {
+	ctx := context.Background()
+	cfg := config.Config{DBPath: filepath.Join(t.TempDir(), "live.db")}
+	// The server has the database open meanwhile.
+	db, err := store.Open(ctx, cfg.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+
+	password := strings.Repeat("x", 12)
+	tests := []struct {
+		name, input string
+		ok          bool
+	}{
+		{name: "with newline", input: password + "\n", ok: true},
+		{name: "without newline", input: password, ok: true},
+		{name: "longest", input: strings.Repeat("x", 128) + "\n", ok: true},
+		{name: "empty", input: ""},
+		{name: "too short", input: "x\n"},
+		{name: "too long", input: strings.Repeat("x", 129)},
+		{name: "far too long", input: strings.Repeat("x", 100_000)},
+		{name: "two lines", input: password + "\n" + password + "\n"},
+	}
+	for _, tt := range tests {
+		err := setPassword(ctx, cfg, "lider", strings.NewReader(tt.input))
+		if (err == nil) != tt.ok {
+			t.Errorf("%s: error = %v", tt.name, err)
+		}
+	}
+
+	// The newline is not part of the password.
+	service := auth.New(db, auth.Options{})
+	if err := setPassword(ctx, cfg, "reserva", strings.NewReader(password+"\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Login(ctx, netip.Addr{}, "reserva", password); err != nil {
+		t.Fatal(err)
 	}
 }

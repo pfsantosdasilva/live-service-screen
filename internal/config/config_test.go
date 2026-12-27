@@ -13,12 +13,14 @@ func TestLoad(t *testing.T) {
 		want    Config
 		wantErr string
 	}{
-		{name: "defaults", want: Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo, DBPath: "data/live.db", KVAddr: "127.0.0.1:6390"}},
+		{name: "defaults", want: Config{Addr: "127.0.0.1:8086", LogLevel: slog.LevelInfo, DBPath: "data/live.db", KVAddr: "127.0.0.1:6390", CookieSecure: true}},
 		{
 			name: "all set",
-			env:  map[string]string{"HTTP_ADDR": ":9000", "LOG_LEVEL": "debug", "DB_PATH": "/data/live.db", "KV_ADDR": "kv:6390"},
-			want: Config{Addr: ":9000", LogLevel: slog.LevelDebug, DBPath: "/data/live.db", KVAddr: "kv:6390"},
+			env:  map[string]string{"HTTP_ADDR": ":9000", "LOG_LEVEL": "debug", "DB_PATH": "/data/live.db", "KV_ADDR": "kv:6390", "COOKIE_SECURE": "false", "TRUST_CF_CONNECTING_IP": "true"},
+			want: Config{Addr: ":9000", LogLevel: slog.LevelDebug, DBPath: "/data/live.db", KVAddr: "kv:6390", TrustCFConnectingIP: true},
 		},
+		{name: "cookie setting is not a boolean", env: map[string]string{"COOKIE_SECURE": "no"}, wantErr: "COOKIE_SECURE"},
+		{name: "proxy setting is not a boolean", env: map[string]string{"TRUST_CF_CONNECTING_IP": "yes"}, wantErr: "TRUST_CF_CONNECTING_IP"},
 		{name: "address without port", env: map[string]string{"HTTP_ADDR": "localhost"}, wantErr: "HTTP_ADDR"},
 		{name: "port is not a number", env: map[string]string{"HTTP_ADDR": ":web"}, wantErr: "HTTP_ADDR"},
 		{name: "port zero", env: map[string]string{"HTTP_ADDR": ":0"}, wantErr: "HTTP_ADDR"},
