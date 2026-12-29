@@ -1,0 +1,16 @@
+<main id="login" hidden>
+<h1>IDPB Padre Paraíso</h1>
+<form id="login-form" method="post">
+<fieldset>
+<legend>Conta</legend>
+<label class="choice"><input type="radio" name="name" value="lider" checked> Líder</label>
+<label class="choice"><input type="radio" name="name" value="reserva"> Reserva</label>
+</fieldset>
+<input id="username" type="text" autocomplete="username" value="lider" hidden>
+<label for="password">Senha</label>
+<input id="password" type="password" autocomplete="current-password" required>
+<button id="reveal" type="button" aria-pressed="false">Mostrar senha</button>
+<button id="login-button" type="submit">Entrar</button>
+</form>
+<p id="login-message" role="status" aria-live="polite"></p>
+</main>

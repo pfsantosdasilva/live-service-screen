@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Cultos — IDPB Padre Paraíso</title>
+<link rel="stylesheet" href="/assets/controle.css">
+<link rel="stylesheet" href="/assets/editor.css">
+<script src="/assets/app.js" defer></script>
+<script src="/assets/cultos.js" defer></script>
+</head>
+<body>
+<!--login-->
+
+<div id="view" hidden>
+<header>
+<h1>Cultos</h1>
+<button id="logout" type="button">Sair</button>
+</header>
+<nav aria-label="Páginas"><a href="/controle">Controle</a> <a href="/musicas">Músicas</a> <a href="/cultos" aria-current="page">Cultos</a></nav>
+
+<section id="browse" aria-label="Lista de cultos">
+<form id="create" method="post">
+<h2>Novo culto</h2>
+<label for="new-title">Título</label>
+<input id="new-title" maxlength="200" required autocomplete="off">
+<label for="new-date">Data</label>
+<input id="new-date" type="date" required>
+<div class="actions"><button id="create-button" type="submit" class="primary">Criar culto</button></div>
+</form>
+<h2>Cultos guardados</h2>
+<p id="list-message" class="message" role="status"></p>
+<ul id="list"></ul>
+<button id="more" type="button" class="row" hidden>Carregar mais</button>
+</section>
+
+<section id="edit" aria-labelledby="edit-heading" hidden>
+<h2 id="edit-heading">Editar culto</h2>
+<p id="current" hidden>Este culto está em uso. <a href="/controle">Abrir o controle</a></p>
+<fieldset id="fields" class="editor">
+<label for="title">Título</label>
+<input id="title" maxlength="200" autocomplete="off">
+<label for="date">Data</label>
+<input id="date" type="date">
+<h2>Músicas, na ordem</h2>
+<ol id="items"></ol>
+<label for="search">Adicionar música: buscar</label>
+<input id="search" type="search" maxlength="100" autocomplete="off">
+<p id="songs-message" class="message" role="status"></p>
+<ul id="songs"></ul>
+<button id="more-songs" type="button" class="row" hidden>Carregar mais músicas</button>
+<p><a href="/musicas">Cadastrar uma música nova</a></p>
+<p id="message" class="message" role="status"></p>
+<div id="conflict" hidden>
+<p class="message">Outra pessoa mudou este culto. As suas alterações continuam aqui.</p>
+<div class="actions">
+<button id="theirs" type="button">Carregar a versão atual</button>
+<button id="mine" type="button">Salvar a minha por cima</button>
+</div>
+</div>
+<div class="actions">
+<button id="save" type="button" class="primary">Salvar</button>
+<button id="use" type="button">Usar este culto</button>
+<button id="close" type="button">Voltar à lista</button>
+<button id="remove" type="button">Excluir</button>
+</div>
+</fieldset>
+</section>
+</div>
+<noscript><p>Ative o JavaScript para preparar os cultos.</p></noscript>
+</body>
+</html>

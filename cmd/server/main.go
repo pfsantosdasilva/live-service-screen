@@ -224,8 +224,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		InsecureCookie:      !cfg.CookieSecure,
 		TrustCFConnectingIP: cfg.TrustCFConnectingIP,
 
-		// The sample stays until the pages that prepare a service exist.
-		Control:  control.New(hub, services.Orders(control.SampleOrder{})),
+		Control:  control.New(hub, services.Orders()),
 		Songs:    library.New(db),
 		Services: services,
 	})

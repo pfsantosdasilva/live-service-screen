@@ -226,19 +226,3 @@ func TestStoreDown(t *testing.T) {
 		t.Fatalf("Next: %v; screens have %+v", err, hub.Current())
 	}
 }
-
-// Every sample slide must be one the screens accept.
-func TestSampleOrder(t *testing.T) {
-	c, hub, _ := setup(t, SampleOrder{})
-	_, o, err := c.View(context.Background())
-	if err != nil || len(o.Items) < 2 {
-		t.Fatalf("View = %+v, %v", o, err)
-	}
-	for _, item := range o.Items {
-		for i := range item.Slides {
-			if _, err := c.GoTo(context.Background(), hub.Current().Version, item.ID, i); err != nil {
-				t.Errorf("%s slide %d: %v", item.ID, i, err)
-			}
-		}
-	}
-}

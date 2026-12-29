@@ -27,7 +27,7 @@ func newServiceServer(t *testing.T) controlServer {
 	planner := worship.New(db)
 	h, logs := sessionServer(t, func(d *Deps) {
 		d.Songs, d.Services = library.New(db), planner
-		d.Control = control.New(hub, planner.Orders(control.SampleOrder{}))
+		d.Control = control.New(hub, planner.Orders())
 	})
 	cookie := sessionCookie(t, do(h, call{method: "POST", body: loginBody}))
 	return controlServer{Handler: h, hub: hub, kv: kv, cookie: cookie, logs: logs.String}
@@ -111,8 +111,11 @@ func TestRunAServiceAfterReorder(t *testing.T) {
 	before := s.put(t, id, 1, a, b, a)
 	x, y, z := before.Items[0].ID, before.Items[1].ID, before.Items[2].ID
 
-	// Nothing chosen yet: the sample.
-	expect(t, s.send("GET", "/v1/control", "", nil), 200, `"service":"exemplo"`)
+	// Nothing chosen yet: nothing to show, and nothing moves.
+	expect(t, s.send("GET", "/v1/control", "", nil), 200, `"order":{"service":"","items":[]}`)
+	if got := s.move(t, "next"); got.Version != 0 {
+		t.Fatalf("next with no service = %+v", got)
+	}
 	if res := s.send("PUT", "/v1/services/current", `{"id":"`+id+`"}`, nil); res.Code != 204 {
 		t.Fatalf("choose = %d %s", res.Code, res.Body)
 	}
@@ -174,11 +177,12 @@ func TestServiceChangesWhileOnScreen(t *testing.T) {
 	s.send("PUT", "/v1/services/current", `{"id":"`+other+`"}`, nil)
 	s.check(t, "next", z, 0, "b um")
 
-	// The current one deleted: the sample again.
+	// The current one deleted: no service again, and the screen stays.
 	if res := s.send("DELETE", "/v1/services/"+other, "", nil); res.Code != 204 {
 		t.Fatalf("DELETE = %d", res.Code)
 	}
-	if got := s.move(t, "next"); got.Service != "exemplo" {
+	expect(t, s.send("GET", "/v1/control", "", nil), 200, `"order":{"service":"","items":[]}`)
+	if got := s.move(t, "next"); got.Text != "b um" {
 		t.Fatalf("next = %+v", got)
 	}
 }
