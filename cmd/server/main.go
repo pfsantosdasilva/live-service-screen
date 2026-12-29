@@ -25,6 +25,7 @@ import (
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
 	"github.com/pfsantosdasilva/live-service-screen/internal/live"
 	"github.com/pfsantosdasilva/live-service-screen/internal/store"
+	"github.com/pfsantosdasilva/live-service-screen/internal/worship"
 )
 
 var version = "dev" // set at build time
@@ -212,6 +213,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		kv.Close()
 	}()
 
+	services := worship.New(db)
 	h := httpapi.New(httpapi.Deps{
 		Logger:  log,
 		Checks:  []httpapi.Check{{Name: "database", Run: db.Ping}, {Name: "kv", Run: kv.Ping}},
@@ -222,8 +224,10 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		InsecureCookie:      !cfg.CookieSecure,
 		TrustCFConnectingIP: cfg.TrustCFConnectingIP,
 
-		Control: control.New(hub, control.SampleOrder{}),
-		Songs:   library.New(db),
+		// The sample stays until the pages that prepare a service exist.
+		Control:  control.New(hub, services.Orders(control.SampleOrder{})),
+		Songs:    library.New(db),
+		Services: services,
 	})
 	return serve(ctx, newServer(h, log), ln, shutdownTimeout)
 }

@@ -83,18 +83,36 @@ func (s *Store) UpdateSong(ctx context.Context, song library.Song, ix library.In
 	return result, err
 }
 
-// DeleteSong removes a song, or returns library.ErrNotFound.
+// DeleteSong removes a song. It returns library.ErrNotFound if there is none,
+// and library.ErrInUse if a service has it.
 func (s *Store) DeleteSong(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM songs WHERE id = ?", id)
-	if err != nil {
-		return fmt.Errorf("deleting song: %w", err)
-	}
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		// The transaction holds the write lock, so no service can take the
+		// song between the check and the delete.
+		var used bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM service_items WHERE song_id = ?)", id).
+			Scan(&used); err != nil {
+			return fmt.Errorf("checking the services: %w", err)
+		}
+		if used {
+			return library.ErrInUse
+		}
+		res, err := tx.ExecContext(ctx, "DELETE FROM songs WHERE id = ?", id)
+		if err != nil {
+			return fmt.Errorf("deleting song: %w", err)
+		}
+		return oneRow(res, library.ErrNotFound)
+	})
+}
+
+// oneRow returns missing if the statement changed nothing.
+func oneRow(res sql.Result, missing error) error {
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("deleting song: %w", err)
+		return fmt.Errorf("counting rows: %w", err)
 	}
 	if n == 0 {
-		return library.ErrNotFound
+		return missing
 	}
 	return nil
 }

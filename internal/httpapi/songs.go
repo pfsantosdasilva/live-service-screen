@@ -198,6 +198,8 @@ func (d Deps) songError(w http.ResponseWriter, r *http.Request, doing string, er
 		writeError(w, http.StatusRequestEntityTooLarge, "lyrics_too_large", "The lyrics are longer than 20 KiB")
 	case errors.Is(err, library.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "Song not found")
+	case errors.Is(err, library.ErrInUse):
+		writeError(w, http.StatusConflict, "song_in_use", "A service uses this song: remove it from the service first")
 	case errors.Is(err, library.ErrFull):
 		writeError(w, http.StatusConflict, "library_full", "The library is full: delete a song first")
 	default:

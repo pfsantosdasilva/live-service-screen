@@ -1,0 +1,217 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/pfsantosdasilva/live-service-screen/internal/library"
+	"github.com/pfsantosdasilva/live-service-screen/internal/worship"
+)
+
+const (
+	// Room for a title and MaxItems items with every byte written as a six-byte
+	// JSON escape.
+	maxServiceBody = 32 << 10
+
+	defaultServices = 50
+	maxServicePage  = 100
+)
+
+// serviceRoutes adds /v1/services.
+func (d Deps) serviceRoutes(mux *http.ServeMux) {
+	read := func(pattern string, h http.HandlerFunc) {
+		mux.Handle(pattern, noStore(d.requireSession(h)))
+	}
+	change := func(pattern string, h http.HandlerFunc) {
+		mux.Handle(pattern, noStore(sameOrigin(d.requireSession(h))))
+	}
+	refuse := func(pattern, allow string) {
+		mux.Handle(pattern, noStore(methodNotAllowed(allow)))
+	}
+	read("GET /v1/services", d.listServices)
+	change("POST /v1/services", d.createService)
+	refuse("/v1/services", "GET, HEAD, POST")
+	read("GET /v1/services/{id}", d.showService)
+	change("PUT /v1/services/{id}", d.updateService)
+	change("DELETE /v1/services/{id}", d.deleteService)
+	refuse("/v1/services/{id}", "GET, HEAD, PUT, DELETE")
+	change("PUT /v1/services/current", d.chooseService)
+	// One by one, as for /v1/songs/preview.
+	for _, method := range []string{"GET", "POST", "DELETE", "PATCH"} {
+		refuse(method+" /v1/services/current", "PUT")
+	}
+}
+
+type serviceBody struct {
+	ID        string     `json:"id"`
+	Title     string     `json:"title"`
+	Date      string     `json:"date"`
+	Version   int64      `json:"version"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	Current   bool       `json:"current"`
+	Items     []itemBody `json:"items"`
+}
+
+type itemBody struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"`
+	SongID string `json:"song_id"`
+	Title  string `json:"title"`
+	Slides int    `json:"slides"`
+}
+
+func newServiceBody(s worship.Service) serviceBody {
+	items := make([]itemBody, 0, len(s.Items))
+	for _, i := range s.Items {
+		items = append(items, itemBody{i.ID, i.Kind, i.SongID, i.Title, len(i.Slides)})
+	}
+	return serviceBody{s.ID, s.Title, s.Date, s.Version, s.UpdatedAt, s.Current, items}
+}
+
+func (d Deps) listServices(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, offset := defaultServices, 0
+	var err error
+	if v := q.Get("limit"); v != "" {
+		if limit, err = strconv.Atoi(v); err != nil || limit < 1 || limit > maxServicePage {
+			writeError(w, http.StatusBadRequest, "invalid_limit", "limit must be a number from 1 to 100")
+			return
+		}
+	}
+	if v := q.Get("offset"); v != "" {
+		if offset, err = strconv.Atoi(v); err != nil || offset < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_offset", "offset must be a number, zero or more")
+			return
+		}
+	}
+	list, more, err := d.Services.List(r.Context(), limit, offset)
+	if err != nil {
+		d.serviceError(w, r, "listing services", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Services []worship.Summary `json:"services"`
+		More     bool              `json:"more"`
+	}{list, more})
+}
+
+func (d Deps) showService(w http.ResponseWriter, r *http.Request) {
+	s, err := d.Services.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		d.serviceError(w, r, "reading a service", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, newServiceBody(s))
+}
+
+func (d Deps) createService(w http.ResponseWriter, r *http.Request) {
+	const shape = `{"title": "...", "date": "YYYY-MM-DD"}`
+	var body struct {
+		Title *string `json:"title"`
+		Date  *string `json:"date"`
+	}
+	if !readJSON(w, r, &body, shape) {
+		return
+	}
+	if body.Title == nil || body.Date == nil {
+		writeInvalidBody(w, shape)
+		return
+	}
+	s, err := d.Services.Create(r.Context(), *body.Title, *body.Date)
+	if err != nil {
+		d.serviceError(w, r, "saving a service", err)
+		return
+	}
+	d.logService(r, "created", s.ID)
+	w.Header().Set("Location", "/v1/services/"+s.ID)
+	writeJSON(w, http.StatusCreated, newServiceBody(s))
+}
+
+func (d Deps) updateService(w http.ResponseWriter, r *http.Request) {
+	const shape = `{"version": N, "title": "...", "date": "YYYY-MM-DD", "items": [{"id": "...", "song_id": "..."}]}`
+	var body struct {
+		Version *int64  `json:"version"`
+		Title   *string `json:"title"`
+		Date    *string `json:"date"`
+		Items   *[]struct {
+			ID     string `json:"id"` // empty for a new item
+			SongID string `json:"song_id"`
+		} `json:"items"`
+	}
+	if !readJSONUpTo(w, r, &body, shape, maxServiceBody) {
+		return
+	}
+	if body.Version == nil || body.Title == nil || body.Date == nil || body.Items == nil {
+		writeInvalidBody(w, shape)
+		return
+	}
+	entries := make([]worship.Entry, len(*body.Items))
+	for i, item := range *body.Items {
+		entries[i] = worship.Entry{ID: item.ID, SongID: item.SongID}
+	}
+	s, err := d.Services.Update(r.Context(), r.PathValue("id"), *body.Version, *body.Title, *body.Date, entries)
+	switch {
+	case errors.Is(err, worship.ErrStale):
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error":   map[string]string{"code": "stale_version", "message": "Someone else changed this service"},
+			"service": newServiceBody(s),
+		})
+	case err != nil:
+		d.serviceError(w, r, "saving a service", err)
+	default:
+		d.logService(r, "updated", s.ID)
+		writeJSON(w, http.StatusOK, newServiceBody(s))
+	}
+}
+
+func (d Deps) deleteService(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := d.Services.Delete(r.Context(), id); err != nil {
+		d.serviceError(w, r, "deleting a service", err)
+		return
+	}
+	d.logService(r, "deleted", id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d Deps) chooseService(w http.ResponseWriter, r *http.Request) {
+	const shape = `{"id": "..."}`
+	var body struct {
+		ID *string `json:"id"`
+	}
+	if !readJSON(w, r, &body, shape) {
+		return
+	}
+	if body.ID == nil {
+		writeInvalidBody(w, shape)
+		return
+	}
+	if err := d.Services.Choose(r.Context(), *body.ID); err != nil {
+		d.serviceError(w, r, "choosing a service", err)
+		return
+	}
+	d.logService(r, "chosen", *body.ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// logService records who changed which service, never its title.
+func (d Deps) logService(r *http.Request, action, id string) {
+	ctx := r.Context()
+	d.Logger.InfoContext(ctx, "service "+action, "request_id", requestID(ctx), "account", account(ctx), "service", id)
+}
+
+func (d Deps) serviceError(w http.ResponseWriter, r *http.Request, doing string, err error) {
+	var input *library.InputError
+	switch {
+	case errors.As(err, &input):
+		writeError(w, http.StatusBadRequest, "invalid_"+input.Field, sentence(input.Error()))
+	case errors.Is(err, worship.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "Service not found")
+	case errors.Is(err, worship.ErrFull):
+		writeError(w, http.StatusConflict, "services_full", "There are too many services: delete one first")
+	default:
+		d.internalError(w, r, doing, err)
+	}
+}

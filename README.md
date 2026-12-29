@@ -56,7 +56,8 @@ address in 15 minutes, that address has to wait. Over plain http, set `COOKIE_SE
 
 ## Control
 
-A logged-in account moves the slides. For now the order of service is a small built-in sample.
+A logged-in account moves the slides of the current [service](#services). While none is chosen, the order is a small
+built-in sample.
 
 | Route | Body |
 | --- | --- |
@@ -93,6 +94,24 @@ A logged-in account keeps the song library. Reading needs a login too, because l
 
 A blank line in the lyrics starts a new slide, and a slide has at most 4 lines. A line with only `Verso 1`, `Refrão`,
 `Ponte` or similar names the stanza below it; a `Refrão` with nothing below it repeats the last one.
+
+## Services
+
+A service is one meeting: a title, a date and up to 50 items in order. For now every item is a song, and the same song
+may appear twice.
+
+| Route | Body |
+| --- | --- |
+| `GET /v1/services?limit=&offset=` | none; newest date first, the current one marked |
+| `POST /v1/services` | `{"title": "...", "date": "YYYY-MM-DD"}` |
+| `GET /v1/services/{id}` | none; returns the service and its items |
+| `PUT /v1/services/{id}` | `{"version": N, "title": "...", "date": "...", "items": [{"id": "...", "song_id": "..."}]}` |
+| `DELETE /v1/services/{id}` | none |
+| `PUT /v1/services/current` | `{"id": "..."}`; chooses the service the control page runs |
+
+`PUT` replaces all the items at once, so adding, removing and reordering are one change. Send the `id` of an item to
+keep it, and none for a new item. If someone else changed the service since `version`, the answer is 409 with the
+current one. Items point to the songs, so a corrected lyric is seen at once, and a song in a service cannot be deleted.
 
 Settings are listed in [.env.example](.env.example). To run it on a server, see [docs/deploy.md](docs/deploy.md).
 

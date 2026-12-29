@@ -1,0 +1,286 @@
+// Package worship keeps the services of the church: what each one shows, in
+// order, and which one the screens run now.
+package worship
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/pfsantosdasilva/live-service-screen/internal/control"
+	"github.com/pfsantosdasilva/live-service-screen/internal/library"
+)
+
+const (
+	// MaxServices is how many services are kept.
+	MaxServices = 1000
+	// MaxItems is how many items one service holds.
+	MaxItems = 50
+
+	// KindSong is an item that shows a song of the library.
+	KindSong = "song"
+
+	// storeTimeout bounds a call, so that a phone is not left waiting.
+	storeTimeout = 3 * time.Second
+)
+
+var (
+	// ErrNotFound says that there is no service with that id.
+	ErrNotFound = errors.New("worship: no such service")
+	// ErrStale says that the service changed since the version that was edited.
+	ErrStale = errors.New("worship: the service changed")
+	// ErrFull says that no more services fit.
+	ErrFull = errors.New("worship: too many services")
+)
+
+// Service is one meeting of the church.
+type Service struct {
+	ID        string
+	Title     string
+	Date      string // YYYY-MM-DD
+	Version   int64  // grows with every change
+	UpdatedAt time.Time
+	Current   bool // whether the screens run it
+	Items     []Item
+}
+
+// Item is one part of a service.
+type Item struct {
+	ID     string // unique in the service, and kept when it moves
+	Kind   string
+	SongID string
+	// The rest is read from the song, not stored with the item.
+	Title  string
+	Lyrics string
+	Slides []control.Slide
+}
+
+// Summary is what a list of services shows.
+type Summary struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Date    string `json:"date"`
+	Version int64  `json:"version"`
+	Current bool   `json:"current"`
+}
+
+// Entry is one item of a changed service: a song, and the id of the item if the
+// service already had it.
+type Entry struct {
+	ID     string
+	SongID string
+}
+
+// Change is an item to store.
+type Change struct {
+	ID     string
+	Kind   string
+	SongID string
+	New    bool // otherwise the service must already have the id
+}
+
+// Store keeps the services. A service it returns has its items in order, with
+// the title and lyrics of their songs, all read at one moment.
+type Store interface {
+	// CreateService fails with ErrFull if there are already limit services.
+	CreateService(ctx context.Context, s Service, limit int) error
+	// ServiceByID fails with ErrNotFound.
+	ServiceByID(ctx context.Context, id string) (Service, error)
+	// CurrentService fails with ErrNotFound if no service is chosen.
+	CurrentService(ctx context.Context) (Service, error)
+	// UpdateService replaces the title, date and items if the version is still
+	// expected, and returns the service. Otherwise it fails with ErrStale and
+	// returns the current one. An unknown song, or an id of an item the service
+	// does not have, is a *library.InputError.
+	UpdateService(ctx context.Context, s Service, items []Change, expected int64) (Service, error)
+	DeleteService(ctx context.Context, id string) error
+	SetCurrentService(ctx context.Context, id string) error
+	// ListServices returns the newest dates first.
+	ListServices(ctx context.Context, limit, offset int) ([]Summary, error)
+}
+
+// Planner validates what goes into the store.
+type Planner struct {
+	store Store
+}
+
+// New returns a Planner.
+func New(store Store) *Planner {
+	return &Planner{store: store}
+}
+
+// Create saves a new service with no items.
+func (p *Planner) Create(ctx context.Context, title, date string) (Service, error) {
+	s, err := check(title, date)
+	if err != nil {
+		return Service{}, err
+	}
+	// 26 letters and digits, which live.State accepts as an id.
+	s.ID, s.Version, s.UpdatedAt, s.Items = rand.Text(), 1, time.Now().UTC(), []Item{}
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
+	if err := p.store.CreateService(ctx, s, MaxServices); err != nil {
+		return Service{}, fmt.Errorf("worship: saving a service: %w", err)
+	}
+	return s, nil
+}
+
+// Get returns a service and the slides of its items.
+func (p *Planner) Get(ctx context.Context, id string) (Service, error) {
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
+	s, err := p.store.ServiceByID(ctx, id)
+	if err != nil {
+		return Service{}, fmt.Errorf("worship: reading a service: %w", err)
+	}
+	return withSlides(s)
+}
+
+// Update replaces a service that is still at version, items and all. With
+// ErrStale it returns the current service.
+func (p *Planner) Update(ctx context.Context, id string, version int64, title, date string, entries []Entry) (Service, error) {
+	s, err := check(title, date)
+	if err != nil {
+		return Service{}, err
+	}
+	changes, err := changesOf(entries)
+	if err != nil {
+		return Service{}, err
+	}
+	s.ID, s.UpdatedAt = id, time.Now().UTC()
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
+	saved, err := p.store.UpdateService(ctx, s, changes, version)
+	switch {
+	case errors.Is(err, ErrStale):
+		current, slidesErr := withSlides(saved)
+		if slidesErr != nil {
+			return Service{}, slidesErr
+		}
+		return current, ErrStale
+	case err != nil:
+		return Service{}, fmt.Errorf("worship: saving a service: %w", err)
+	}
+	return withSlides(saved)
+}
+
+// Delete removes a service. If it was the current one, none is.
+func (p *Planner) Delete(ctx context.Context, id string) error {
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
+	if err := p.store.DeleteService(ctx, id); err != nil {
+		return fmt.Errorf("worship: deleting a service: %w", err)
+	}
+	return nil
+}
+
+// Choose makes a service the one the screens run.
+func (p *Planner) Choose(ctx context.Context, id string) error {
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
+	if err := p.store.SetCurrentService(ctx, id); err != nil {
+		return fmt.Errorf("worship: choosing a service: %w", err)
+	}
+	return nil
+}
+
+// List returns up to limit services, and whether there are more after them.
+func (p *Planner) List(ctx context.Context, limit, offset int) ([]Summary, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
+	list, err := p.store.ListServices(ctx, limit+1, offset)
+	if err != nil {
+		return nil, false, fmt.Errorf("worship: listing services: %w", err)
+	}
+	if len(list) > limit {
+		return list[:limit], true, nil
+	}
+	return list, false, nil
+}
+
+// Orders gives the controller the current service, or what fallback gives while
+// none is chosen.
+func (p *Planner) Orders(fallback control.Orders) control.Orders {
+	return orders{p, fallback}
+}
+
+type orders struct {
+	planner  *Planner
+	fallback control.Orders
+}
+
+// Current returns the chosen service as an order.
+func (o orders) Current(ctx context.Context) (control.Order, error) {
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
+	s, err := o.planner.store.CurrentService(ctx)
+	if errors.Is(err, ErrNotFound) {
+		return o.fallback.Current(ctx)
+	}
+	if err != nil {
+		return control.Order{}, fmt.Errorf("worship: reading the current service: %w", err)
+	}
+	if s, err = withSlides(s); err != nil {
+		return control.Order{}, err
+	}
+	order := control.Order{Service: s.ID, Items: make([]control.Item, 0, len(s.Items))}
+	for _, item := range s.Items {
+		order.Items = append(order.Items, control.Item{ID: item.ID, Title: item.Title, Slides: item.Slides})
+	}
+	return order, nil
+}
+
+// withSlides divides the lyrics of each item, once for a repeated song.
+func withSlides(s Service) (Service, error) {
+	done := map[string][]control.Slide{}
+	for i := range s.Items {
+		item := &s.Items[i]
+		slides, ok := done[item.SongID]
+		if !ok {
+			var err error
+			if slides, err = library.Slides(item.Lyrics); err != nil {
+				// Not the caller's input: it must not look like it.
+				return Service{}, errors.New("worship: stored song " + item.SongID + ": " + err.Error())
+			}
+			done[item.SongID] = slides
+		}
+		item.Slides = slides
+	}
+	return s, nil
+}
+
+// check validates the fields and returns the service they make.
+func check(title, date string) (Service, error) {
+	title, err := library.OneLine("title", title)
+	if err != nil {
+		return Service{}, err
+	}
+	if title == "" {
+		return Service{}, &library.InputError{Field: "title", Reason: "is empty"}
+	}
+	if _, err := time.Parse(time.DateOnly, date); err != nil {
+		return Service{}, &library.InputError{Field: "date", Reason: "must be a day written as YYYY-MM-DD"}
+	}
+	return Service{Title: title, Date: date}, nil
+}
+
+// changesOf gives an id to each new item.
+func changesOf(entries []Entry) ([]Change, error) {
+	if len(entries) > MaxItems {
+		return nil, &library.InputError{Field: "items", Reason: fmt.Sprintf("are more than %d", MaxItems)}
+	}
+	changes := make([]Change, len(entries))
+	seen := map[string]bool{}
+	for i, e := range entries {
+		changes[i] = Change{ID: e.ID, Kind: KindSong, SongID: e.SongID}
+		if e.ID == "" {
+			changes[i].ID, changes[i].New = rand.Text(), true
+		} else if seen[e.ID] {
+			return nil, &library.InputError{Field: "items", Reason: fmt.Sprintf("repeat an id at position %d", i+1)}
+		}
+		seen[changes[i].ID] = true
+	}
+	return changes, nil
+}

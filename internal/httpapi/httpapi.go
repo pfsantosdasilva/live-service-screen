@@ -12,6 +12,7 @@ import (
 	"github.com/pfsantosdasilva/live-service-screen/internal/control"
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
 	"github.com/pfsantosdasilva/live-service-screen/internal/web"
+	"github.com/pfsantosdasilva/live-service-screen/internal/worship"
 )
 
 // Check reports whether one dependency is ready. Run must honor ctx.
@@ -45,6 +46,9 @@ type Deps struct {
 
 	// Songs serves /v1/songs; without it or Auth there is no such route.
 	Songs *library.Service
+
+	// Services serves /v1/services; without it or Auth there is no such route.
+	Services *worship.Planner
 }
 
 // New returns the handler for the whole server.
@@ -81,6 +85,9 @@ func New(d Deps) http.Handler {
 		}
 		if d.Songs != nil {
 			d.songRoutes(mux)
+		}
+		if d.Services != nil {
+			d.serviceRoutes(mux)
 		}
 	}
 	get("/{$}", web.Page("follow.html"))
