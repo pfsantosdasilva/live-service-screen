@@ -1,0 +1,151 @@
+:root {
+  color-scheme: light dark;
+  --background: #ffffff;
+  --surface: #eeeeee;
+  --text: #161616;
+  --muted: #555555;
+  --border: #767676;
+  --accent: #0b57d0;
+  --on-accent: #ffffff;
+  --notice: #7a4b00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #101010;
+    --surface: #222222;
+    --text: #f2f2f2;
+    --muted: #b4b4b4;
+    --border: #8a8a8a;
+    --accent: #9cc2ff;
+    --on-accent: #06152e;
+    --notice: #ffc766;
+  }
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+body {
+  margin: 0 auto;
+  max-width: 40rem;
+  padding: max(0.75rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    0 max(1rem, env(safe-area-inset-left));
+  background: var(--background);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+  line-height: 1.4;
+}
+
+h1 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+
+h2 { margin: 0 0 0.25rem; font-size: 0.85rem; color: var(--muted); }
+
+button,
+input { font: inherit; color: inherit; }
+
+button,
+.choice {
+  min-height: 3rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  touch-action: manipulation;
+}
+
+button:disabled { opacity: 0.45; }
+
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+#login-form { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1rem; }
+
+fieldset { display: flex; gap: 0.75rem; margin: 0; padding: 0; border: 0; }
+
+.choice { flex: 1; display: flex; align-items: center; gap: 0.5rem; }
+
+#password {
+  min-height: 3rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--background);
+}
+
+#login-button,
+#next {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+#login-message,
+#notice,
+#message,
+#blank-mark { color: var(--notice); font-weight: 600; }
+
+header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+
+/* Room for the fixed buttons, so that the end of the order can be reached. */
+#control { padding-bottom: calc(13rem + env(safe-area-inset-bottom)); }
+
+section { margin-top: 1rem; }
+
+.slide { margin: 0; font-size: 1.35rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.caption { margin: 0.25rem 0 0; color: var(--muted); }
+
+#blank-mark { margin: 0 0 0.25rem; }
+
+.preview { padding: 0.75rem; border-radius: 0.6rem; background: var(--surface); }
+
+.preview .slide { font-size: 1rem; }
+
+#order h3 { margin: 1rem 0 0.5rem; font-size: 1rem; }
+
+#order button {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.5rem;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#order button[aria-current] { border: 3px solid var(--accent); font-weight: 700; }
+
+#bar {
+  position: fixed;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.6rem max(1rem, env(safe-area-inset-right)) max(0.6rem, env(safe-area-inset-bottom))
+    max(1rem, env(safe-area-inset-left));
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+
+#next { grid-column: 1 / -1; min-height: 6rem; font-size: 1.6rem; }
+
+/* Above the bar, so that a message never moves a button under the thumb. */
+#message {
+  position: absolute;
+  inset: auto 0 100%;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  background: var(--surface);
+  text-align: center;
+}
+
+#message:empty { padding: 0; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #control { padding-bottom: calc(7.5rem + env(safe-area-inset-bottom)); }
+  #bar { grid-template-columns: 1fr 1fr 2fr; }
+  #next { grid-column: auto; min-height: 5.5rem; }
+}

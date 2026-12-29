@@ -28,6 +28,10 @@ curl -N http://127.0.0.1:8086/v1/live/stream
 
 Two pages follow it: `/telao` for the projector and `/` for members' phones.
 
+`/controle` is the page the worship leader uses on a phone: log in, then move the slides with large buttons and a
+preview of the next one. To try it locally, set a password (see [Accounts](#accounts)) and open
+`http://127.0.0.1:8086/controle`.
+
 With Docker Compose:
 
 ```sh
