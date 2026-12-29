@@ -32,7 +32,19 @@ type file struct {
 	etag        string
 }
 
-var pages, assets = load("static"), load("static/assets")
+var pages, assets = withLogin(load("static")), load("static/assets")
+
+// withLogin puts the one login form into the pages that ask for it.
+func withLogin(files map[string]file) map[string]file {
+	form, err := static.ReadFile("static/partials/login.html")
+	if err != nil {
+		panic(err)
+	}
+	for name, f := range files {
+		files[name] = newFile(name, bytes.Replace(f.body, []byte("<!--login-->\n"), form, 1))
+	}
+	return files
+}
 
 // load reads the files of one embedded directory. A failure is a broken build,
 // which any test or start of the program shows at once.
@@ -50,13 +62,17 @@ func load(dir string) map[string]file {
 		if err != nil {
 			panic(err)
 		}
-		sum := sha256.Sum256(body)
-		files[e.Name()] = file{
-			body: body, contentType: contentTypes[path.Ext(e.Name())],
-			etag: `"` + hex.EncodeToString(sum[:16]) + `"`,
-		}
+		files[e.Name()] = newFile(e.Name(), body)
 	}
 	return files
+}
+
+func newFile(name string, body []byte) file {
+	sum := sha256.Sum256(body)
+	return file{
+		body: body, contentType: contentTypes[path.Ext(name)],
+		etag: `"` + hex.EncodeToString(sum[:16]) + `"`,
+	}
 }
 
 // Page serves one of the pages. It panics if there is no page of that name.

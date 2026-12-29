@@ -38,6 +38,20 @@ var controlPosts = map[string]string{
 	"/v1/control/blank":    `{"version":0,"blank":true}`,
 }
 
+// sampleOrder is a made-up order to move through.
+type sampleOrder struct{}
+
+func (sampleOrder) Current(context.Context) (control.Order, error) {
+	return control.Order{Service: "exemplo", Items: []control.Item{
+		{ID: "exemplo-musica", Title: "Música de exemplo", Slides: []control.Slide{
+			{Text: "Primeira estrofe de exemplo", Label: "Estrofe 1"},
+			{Text: "Refrão de exemplo", Label: "Refrão"},
+		}},
+		{ID: "exemplo-leitura", Title: "Leitura de exemplo", Slides: []control.Slide{{Text: "Texto de exemplo"}}},
+		{ID: "exemplo-aviso", Title: "Aviso de exemplo", Slides: []control.Slide{{Text: "Aviso de exemplo"}}},
+	}}, nil
+}
+
 type controlServer struct {
 	http.Handler
 	hub    *live.Hub
@@ -50,7 +64,7 @@ func newControlServer(t *testing.T) controlServer {
 	t.Helper()
 	store := &switchKV{}
 	hub := live.NewHub(store, slog.New(slog.DiscardHandler))
-	h, logs := sessionServer(t, func(d *Deps) { d.Control = control.New(hub, control.SampleOrder{}) })
+	h, logs := sessionServer(t, func(d *Deps) { d.Control = control.New(hub, sampleOrder{}) })
 	cookie := sessionCookie(t, do(h, call{method: "POST", body: loginBody}))
 	return controlServer{Handler: h, hub: hub, kv: store, cookie: cookie, logs: logs.String}
 }

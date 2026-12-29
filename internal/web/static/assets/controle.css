@@ -149,3 +149,11 @@ section { margin-top: 1rem; }
   #bar { grid-template-columns: 1fr 1fr 2fr; }
   #next { grid-column: auto; min-height: 5.5rem; }
 }
+
+nav { display: flex; gap: 1.5rem; }
+
+nav a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--accent); }
+
+#empty { font-weight: 600; }
+
+#empty a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--accent); }

@@ -1,0 +1,65 @@
+/* The pages that prepare songs and services, on top of controle.css. */
+body { padding-bottom: 2rem; }
+
+a { color: var(--accent); }
+
+nav { display: flex; gap: 0.6rem; margin-top: 0.5rem; }
+
+nav a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+}
+
+nav a[aria-current] { border: 3px solid var(--accent); font-weight: 700; }
+
+label { display: block; margin: 0.75rem 0 0.25rem; font-weight: 600; }
+
+input:not([type="radio"]),
+textarea {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+}
+
+textarea { min-height: 16rem; resize: vertical; }
+
+fieldset.editor { display: block; min-width: 0; }
+
+ul,
+ol { margin: 0.75rem 0; padding: 0; list-style: none; }
+
+li { margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+
+.row { display: block; width: 100%; text-align: left; }
+
+.row small { display: block; color: var(--muted); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.75rem; }
+
+.actions button { flex: 1 1 8rem; }
+
+.item { padding: 0.75rem; border-radius: 0.6rem; background: var(--surface); }
+
+.item p { margin: 0; }
+
+.item button { background: var(--background); }
+
+.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 700; }
+
+.message { color: var(--notice); font-weight: 600; }
+
+.hint { color: var(--muted); font-size: 0.9rem; }
+
+.slides li { padding: 0.75rem; border-radius: 0.6rem; background: var(--surface); white-space: pre-wrap; }
+
+.slides small { display: block; color: var(--muted); }

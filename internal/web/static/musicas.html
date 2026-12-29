@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Músicas — IDPB Padre Paraíso</title>
+<link rel="stylesheet" href="/assets/controle.css">
+<link rel="stylesheet" href="/assets/editor.css">
+<script src="/assets/app.js" defer></script>
+<script src="/assets/musicas.js" defer></script>
+</head>
+<body>
+<!--login-->
+
+<div id="view" hidden>
+<header>
+<h1>Músicas</h1>
+<button id="logout" type="button">Sair</button>
+</header>
+<nav aria-label="Páginas"><a href="/controle">Controle</a> <a href="/musicas" aria-current="page">Músicas</a> <a href="/cultos">Cultos</a></nav>
+
+<section id="browse" aria-label="Lista de músicas">
+<button id="new" type="button" class="primary row">Nova música</button>
+<label for="search">Buscar por título, autor ou letra</label>
+<input id="search" type="search" maxlength="100" autocomplete="off">
+<p id="list-message" class="message" role="status"></p>
+<ul id="list"></ul>
+<button id="more" type="button" class="row" hidden>Carregar mais</button>
+</section>
+
+<section id="edit" aria-labelledby="edit-heading" hidden>
+<h2 id="edit-heading">Nova música</h2>
+<form id="form" method="post">
+<fieldset id="fields" class="editor">
+<label for="title">Título</label>
+<input id="title" maxlength="200" required autocomplete="off">
+<label for="author">Autor</label>
+<input id="author" maxlength="200" autocomplete="off">
+<label for="lyrics">Letra</label>
+<p id="hint" class="hint">Uma linha em branco começa um novo slide. Escreva “Refrão” ou “Verso 1” sozinho em uma linha para dar nome à estrofe. Um “Refrão” sozinho, sem texto abaixo, repete o refrão.</p>
+<textarea id="lyrics" aria-describedby="hint"></textarea>
+<p id="message" class="message" role="status"></p>
+<div id="conflict" hidden>
+<p class="message">Outra pessoa mudou esta música. O seu texto continua aqui.</p>
+<div class="actions">
+<button id="theirs" type="button">Carregar a versão atual</button>
+<button id="mine" type="button">Salvar a minha por cima</button>
+</div>
+</div>
+<div class="actions">
+<button type="submit" class="primary">Salvar</button>
+<button id="close" type="button">Voltar à lista</button>
+<button id="remove" type="button">Excluir</button>
+</div>
+</fieldset>
+</form>
+<h2>Como vai aparecer</h2>
+<p id="preview-message" class="message" role="status"></p>
+<ol id="preview" class="slides"></ol>
+</section>
+</div>
+<noscript><p>Ative o JavaScript para editar as músicas.</p></noscript>
+</body>
+</html>

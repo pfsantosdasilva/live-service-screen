@@ -200,16 +200,13 @@ func (p *Planner) List(ctx context.Context, limit, offset int) ([]Summary, bool,
 	return list, false, nil
 }
 
-// Orders gives the controller the current service, or what fallback gives while
-// none is chosen.
-func (p *Planner) Orders(fallback control.Orders) control.Orders {
-	return orders{p, fallback}
+// Orders gives the controller the current service, or an empty order while none
+// is chosen.
+func (p *Planner) Orders() control.Orders {
+	return orders{p}
 }
 
-type orders struct {
-	planner  *Planner
-	fallback control.Orders
-}
+type orders struct{ planner *Planner }
 
 // Current returns the chosen service as an order.
 func (o orders) Current(ctx context.Context) (control.Order, error) {
@@ -217,7 +214,7 @@ func (o orders) Current(ctx context.Context) (control.Order, error) {
 	defer cancel()
 	s, err := o.planner.store.CurrentService(ctx)
 	if errors.Is(err, ErrNotFound) {
-		return o.fallback.Current(ctx)
+		return control.Order{Items: []control.Item{}}, nil
 	}
 	if err != nil {
 		return control.Order{}, fmt.Errorf("worship: reading the current service: %w", err)

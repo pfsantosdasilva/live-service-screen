@@ -28,6 +28,12 @@ func TestPages(t *testing.T) {
 		{"/", html, true},
 		{"/telao", html, true},
 		{"/controle", html, true},
+		{"/musicas", html, true},
+		{"/cultos", html, true},
+		{"/assets/app.js", js, false},
+		{"/assets/musicas.js", js, false},
+		{"/assets/cultos.js", js, false},
+		{"/assets/editor.css", css, false},
 		{"/assets/stream.js", js, false},
 		{"/assets/follow.js", js, false},
 		{"/assets/telao.js", js, false},
@@ -56,12 +62,18 @@ func TestPages(t *testing.T) {
 	}
 
 	for _, path := range []string{
-		"/nope", "/index.html", "/telao/", "/follow.html", "/controle/", "/controle.html", "/assets/", "/assets/nope.js",
+		"/nope", "/index.html", "/telao/", "/follow.html", "/controle/", "/controle.html", "/musicas/", "/cultos/",
+		"/login.html", "/assets/", "/assets/nope.js",
 		"/assets/..%2ftelao.html", "/assets/%2e%2e%2fweb.go", "/assets/a/b",
 	} {
 		res := do(http.MethodGet, path, "")
 		if res.Code != 404 || !strings.Contains(res.Body.String(), `"not_found"`) {
 			t.Errorf("%s: %d %s", path, res.Code, res.Body)
+		}
+	}
+	for _, path := range []string{"/controle", "/musicas", "/cultos"} {
+		if body := do(http.MethodGet, path, "").Body.String(); strings.Count(body, `id="login-form"`) != 1 {
+			t.Errorf("%s: no login form", path)
 		}
 	}
 	// The router cleans the path first; what it points to does not exist.

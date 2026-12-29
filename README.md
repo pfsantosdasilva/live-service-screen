@@ -56,14 +56,14 @@ address in 15 minutes, that address has to wait. Over plain http, set `COOKIE_SE
 
 ## Control
 
-A logged-in account moves the slides of the current [service](#services). While none is chosen, the order is a small
-built-in sample.
+A logged-in account moves the slides of the current [service](#services). While none is chosen, the order is empty.
+The page reads the order again every 15 seconds and when it becomes visible, so a change to the service shows up.
 
 | Route | Body |
 | --- | --- |
 | `GET /v1/control` | none; returns the current state and the order |
 | `POST /v1/control/next`, `POST /v1/control/previous` | `{"version": N}` |
-| `POST /v1/control/goto` | `{"version": N, "item": "exemplo-leitura", "slide": 0}` |
+| `POST /v1/control/goto` | `{"version": N, "item": "<item id>", "slide": 0}` |
 | `POST /v1/control/blank` | `{"version": N, "blank": true}` |
 
 `version` is the one in the state you saw. If someone else changed the screens since, the answer is 409 with the
@@ -81,7 +81,8 @@ With `make dev`, start it with `COOKIE_SECURE=false` so that curl keeps the cook
 
 ## Songs
 
-A logged-in account keeps the song library. Reading needs a login too, because lyrics are usually copyrighted.
+A logged-in account keeps the song library, on the page `/musicas` (in Portuguese, like every page) or through the API.
+Reading needs a login too, because lyrics are usually copyrighted.
 
 | Route | Body |
 | --- | --- |
@@ -98,7 +99,8 @@ A blank line in the lyrics starts a new slide, and a slide has at most 4 lines. 
 ## Services
 
 A service is one meeting: a title, a date and up to 50 items in order. For now every item is a song, and the same song
-may appear twice.
+may appear twice. The page `/cultos` prepares a service: create it, add songs, put them in order and choose it for the
+control page.
 
 | Route | Body |
 | --- | --- |
