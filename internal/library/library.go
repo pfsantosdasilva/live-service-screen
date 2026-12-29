@@ -34,6 +34,8 @@ var (
 	ErrStale = errors.New("library: the song changed")
 	// ErrFull says that no more songs fit.
 	ErrFull = errors.New("library: the library is full")
+	// ErrInUse says that a service still has the song.
+	ErrInUse = errors.New("library: the song is in a service")
 	// ErrInvalid matches every InputError.
 	ErrInvalid = errors.New("library: invalid input")
 	// ErrTooLarge says that the lyrics are longer than MaxLyricsLen.
@@ -193,14 +195,14 @@ func withSlides(song Song) (Song, []control.Slide, error) {
 
 // check validates the fields and returns the song they make.
 func check(title, author, lyrics string) (Song, []control.Slide, error) {
-	title, err := name("title", title)
+	title, err := OneLine("title", title)
 	if err != nil {
 		return Song{}, nil, err
 	}
 	if title == "" {
 		return Song{}, nil, &InputError{"title", "is empty"}
 	}
-	author, err = name("author", author)
+	author, err = OneLine("author", author)
 	if err != nil {
 		return Song{}, nil, err
 	}
@@ -214,8 +216,9 @@ func check(title, author, lyrics string) (Song, []control.Slide, error) {
 	return Song{Title: title, Author: author, Lyrics: lyrics}, slides, nil
 }
 
-// name tidies a one-line field.
-func name(field, v string) (string, error) {
+// OneLine tidies a one-line field of at most MaxTitleLen bytes, or says why it
+// is refused with an InputError.
+func OneLine(field, v string) (string, error) {
 	v = strings.TrimSpace(v)
 	switch {
 	case len(v) > MaxTitleLen:

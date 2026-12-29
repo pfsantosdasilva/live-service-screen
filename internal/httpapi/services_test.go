@@ -1,0 +1,265 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"log/slog"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/pfsantosdasilva/live-service-screen/internal/control"
+	"github.com/pfsantosdasilva/live-service-screen/internal/library"
+	"github.com/pfsantosdasilva/live-service-screen/internal/live"
+	"github.com/pfsantosdasilva/live-service-screen/internal/store"
+	"github.com/pfsantosdasilva/live-service-screen/internal/worship"
+)
+
+func newServiceServer(t *testing.T) controlServer {
+	t.Helper()
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "services.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	kv := &switchKV{}
+	hub := live.NewHub(kv, slog.New(slog.DiscardHandler))
+	planner := worship.New(db)
+	h, logs := sessionServer(t, func(d *Deps) {
+		d.Songs, d.Services = library.New(db), planner
+		d.Control = control.New(hub, planner.Orders(control.SampleOrder{}))
+	})
+	cookie := sessionCookie(t, do(h, call{method: "POST", body: loginBody}))
+	return controlServer{Handler: h, hub: hub, kv: kv, cookie: cookie, logs: logs.String}
+}
+
+type serviceAnswer struct {
+	ID    string
+	Items []struct {
+		ID     string
+		SongID string `json:"song_id"`
+		Slides int
+	}
+}
+
+func (s controlServer) song(t *testing.T, title, lyrics string) string {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{"title": title, "author": "", "lyrics": lyrics})
+	res := s.send("POST", "/v1/songs", string(body), nil)
+	expect(t, res, 201, `"id":`)
+	var got struct{ ID string }
+	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	return got.ID
+}
+
+func (s controlServer) service(t *testing.T) string {
+	t.Helper()
+	res := s.send("POST", "/v1/services", `{"title":"Culto","date":"2026-01-04"}`, nil)
+	expect(t, res, 201, `"current":false,"items":[]`)
+	var got serviceAnswer
+	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if loc := res.Header().Get("Location"); loc != "/v1/services/"+got.ID {
+		t.Fatalf("Location = %q", loc)
+	}
+	return got.ID
+}
+
+// put replaces the items of a service; an entry is "song" or "item:song".
+func (s controlServer) put(t *testing.T, id string, version int, entries ...string) serviceAnswer {
+	t.Helper()
+	items := []string{}
+	for _, e := range entries {
+		item, song, kept := strings.Cut(e, ":")
+		if !kept {
+			item, song = "", e
+		}
+		items = append(items, `{"id":"`+item+`","song_id":"`+song+`"}`)
+	}
+	res := s.send("PUT", "/v1/services/"+id, `{"version":`+strconv.Itoa(version)+
+		`,"title":"Culto","date":"2026-01-04","items":[`+strings.Join(items, ",")+`]}`, nil)
+	expect(t, res, 200, `"version":`+strconv.Itoa(version+1))
+	var got serviceAnswer
+	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// move asks for a step and returns the state it leaves.
+func (s controlServer) move(t *testing.T, action string) live.State {
+	t.Helper()
+	expect(t, s.send("POST", "/v1/control/"+action, s.body(`{"version":V}`), nil), 200, `"state"`)
+	return s.hub.Current()
+}
+
+func (s controlServer) check(t *testing.T, action, item string, slide int, text string) {
+	t.Helper()
+	got := s.move(t, action)
+	if got.Item != item || got.Slide != slide || got.Text != text {
+		t.Fatalf("%s = %s/%d %q, want %s/%d %q", action, got.Item, got.Slide, got.Text, item, slide, text)
+	}
+}
+
+func TestRunAServiceAfterReorder(t *testing.T) {
+	s := newServiceServer(t)
+	a, b := s.song(t, "A inventada", "a um\n\na dois"), s.song(t, "B inventada", "b um")
+	id := s.service(t)
+	before := s.put(t, id, 1, a, b, a)
+	x, y, z := before.Items[0].ID, before.Items[1].ID, before.Items[2].ID
+
+	// Nothing chosen yet: the sample.
+	expect(t, s.send("GET", "/v1/control", "", nil), 200, `"service":"exemplo"`)
+	if res := s.send("PUT", "/v1/services/current", `{"id":"`+id+`"}`, nil); res.Code != 204 {
+		t.Fatalf("choose = %d %s", res.Code, res.Body)
+	}
+	after := s.put(t, id, 2, y+":"+b, x+":"+a, z+":"+a)
+	if after.Items[0].ID != y || after.Items[1].ID != x || after.Items[2].ID != z || after.Items[1].Slides != 2 {
+		t.Fatalf("items = %+v", after.Items)
+	}
+	expect(t, s.send("GET", "/v1/services/"+id, "", nil), 200, `"current":true`)
+	expect(t, s.send("GET", "/v1/control", "", nil), 200, `"order":{"service":"`+id+`","items":[{"id":"`+y+`"`)
+
+	for _, want := range []struct {
+		item  string
+		slide int
+		text  string
+	}{{y, 0, "b um"}, {x, 0, "a um"}, {x, 1, "a dois"}, {z, 0, "a um"}, {z, 1, "a dois"}, {z, 1, "a dois"}} {
+		s.check(t, "next", want.item, want.slide, want.text)
+	}
+	s.check(t, "previous", z, 0, "a um")
+}
+
+func TestServiceChangesWhileOnScreen(t *testing.T) {
+	s := newServiceServer(t)
+	a, b := s.song(t, "A inventada", "a um\n\na dois\n\na três"), s.song(t, "B inventada", "b um")
+	id := s.service(t)
+	first := s.put(t, id, 1, a, b)
+	x, y := first.Items[0].ID, first.Items[1].ID
+	s.send("PUT", "/v1/services/current", `{"id":"`+id+`"}`, nil)
+	for range 3 {
+		s.move(t, "next")
+	}
+
+	// The slide on screen no longer exists.
+	expect(t, s.send("PUT", "/v1/songs/"+a, `{"version":1,"title":"A","author":"","lyrics":"curta"}`, nil), 200, "")
+	s.check(t, "next", y, 0, "b um")
+	s.check(t, "previous", x, 0, "curta")
+
+	// The item on screen was removed: the order is entered again.
+	s.put(t, id, 2, y+":"+b)
+	expect(t, s.send("POST", "/v1/control/goto", s.body(`{"version":V,"item":"`+x+`","slide":0}`), nil),
+		422, `"slide_not_found"`)
+	s.check(t, "previous", y, 0, "b um")
+	s.put(t, id, 3, a)
+	if got := s.move(t, "next"); got.Text != "curta" {
+		t.Fatalf("after removal next = %+v", got)
+	}
+
+	// An empty service: nothing moves.
+	s.put(t, id, 4)
+	for _, action := range []string{"next", "previous"} {
+		if got := s.move(t, action); got.Text != "curta" {
+			t.Fatalf("%s on an empty service = %+v", action, got)
+		}
+	}
+	expect(t, s.send("GET", "/v1/control", "", nil), 200, `"items":[]`)
+
+	// Another service chosen mid-way.
+	other := s.service(t)
+	z := s.put(t, other, 1, b).Items[0].ID
+	s.send("PUT", "/v1/services/current", `{"id":"`+other+`"}`, nil)
+	s.check(t, "next", z, 0, "b um")
+
+	// The current one deleted: the sample again.
+	if res := s.send("DELETE", "/v1/services/"+other, "", nil); res.Code != 204 {
+		t.Fatalf("DELETE = %d", res.Code)
+	}
+	if got := s.move(t, "next"); got.Service != "exemplo" {
+		t.Fatalf("next = %+v", got)
+	}
+}
+
+func TestServicesRefused(t *testing.T) {
+	s := newServiceServer(t)
+	song := s.song(t, "A inventada", "um")
+	id := s.service(t)
+	s.put(t, id, 1, song)
+	path := "/v1/services/" + id
+	anonymous := s
+	anonymous.cookie = nil
+	for _, r := range []struct{ method, path, body string }{
+		{"GET", "/v1/services", ""},
+		{"GET", path, ""},
+		{"POST", "/v1/services", `{"title":"a","date":"2026-01-04"}`},
+		{"PUT", path, `{"version":2,"title":"a","date":"2026-01-04","items":[]}`},
+		{"DELETE", path, ""},
+		{"PUT", "/v1/services/current", `{"id":"` + id + `"}`},
+	} {
+		expect(t, anonymous.send(r.method, r.path, r.body, nil), 401, `"unauthorized"`)
+		if r.method != "GET" {
+			expect(t, s.send(r.method, r.path, r.body, map[string]string{"Sec-Fetch-Site": "cross-site"}),
+				403, `"cross_origin"`)
+		}
+	}
+	expect(t, s.send("GET", path, "", nil), 200, `"version":2`)
+	expect(t, s.send("GET", "/v1/services", "", nil), 200, `"current":false}],"more":false}`)
+
+	for _, r := range []struct{ method, path, allow string }{
+		{"DELETE", "/v1/services", "GET, HEAD, POST"},
+		{"POST", path, "GET, HEAD, PUT, DELETE"},
+		{"GET", "/v1/services/current", "PUT"},
+		{"POST", "/v1/services/current", "PUT"},
+		{"DELETE", "/v1/services/current", "PUT"},
+		{"PATCH", "/v1/services/current", "PUT"},
+	} {
+		res := s.send(r.method, r.path, "", nil)
+		expect(t, res, 405, `"method_not_allowed"`)
+		if got := res.Header().Get("Allow"); got != r.allow {
+			t.Errorf("%s %s: Allow = %q", r.method, r.path, got)
+		}
+	}
+
+	expect(t, s.send("GET", "/v1/services/x", "", nil), 404, `"not_found"`)
+	expect(t, s.send("DELETE", "/v1/services/x", "", nil), 404, `"not_found"`)
+	expect(t, s.send("PUT", "/v1/services/x", `{"version":1,"title":"a","date":"2026-01-04","items":[]}`, nil),
+		404, `"not_found"`)
+	expect(t, s.send("PUT", "/v1/services/current", `{"id":"x"}`, nil), 404, `"not_found"`)
+	expect(t, s.send("PUT", path, `{"version":1,"title":"a","date":"2026-01-04","items":[]}`, nil), 409,
+		`"service":{"id":"`+id+`"`)
+	expect(t, s.send("DELETE", "/v1/songs/"+song, "", nil), 409, `"code":"song_in_use"`)
+
+	for _, q := range []string{"limit=0", "limit=101", "offset=-1"} {
+		expect(t, s.send("GET", "/v1/services?"+q, "", nil), 400, `"invalid_`)
+	}
+	for _, body := range []string{`{}`, `{"title":"a"}`, `{"title":"a","date":"2026-01-04","x":1}`} {
+		expect(t, s.send("POST", "/v1/services", body, nil), 400, `"invalid_body"`)
+	}
+	for _, date := range []string{"", "2026-02-30", "04/01/2026", "2026-1-4", "2026-01-04T00:00:00Z"} {
+		expect(t, s.send("POST", "/v1/services", `{"title":"a","date":"`+date+`"}`, nil), 400, `"invalid_date"`)
+	}
+	for _, title := range []string{" ", strings.Repeat("a", library.MaxTitleLen+1)} {
+		expect(t, s.send("POST", "/v1/services", `{"title":"`+title+`","date":"2026-01-04"}`, nil), 400,
+			`"invalid_title"`)
+	}
+	put := func(items string) string {
+		return `{"version":2,"title":"a","date":"2026-01-04","items":` + items + `}`
+	}
+	expect(t, s.send("PUT", path, put("null"), nil), 400, `"invalid_body"`)
+	expect(t, s.send("PUT", path, put(`[{"song_id":"`+song+`"},{"song_id":"x"}]`), nil), 400,
+		`"code":"invalid_items","message":"Items name an unknown song at position 2"`)
+	expect(t, s.send("PUT", path, put(`[{"id":"x","song_id":"`+song+`"}]`), nil), 400, `unknown id at position 1`)
+
+	// MaxItems fit in a body longer than the 4 KiB of the other routes.
+	item := `{"id":"","song_id":"` + song + `"}`
+	many := func(n int) string { return "[" + strings.Repeat(item+",", n-1) + item + "]" }
+	expect(t, s.send("PUT", path, put(many(worship.MaxItems+1)), nil), 400, `"invalid_items"`)
+	expect(t, s.send("PUT", path, put(many(worship.MaxItems)), nil), 200, `"version":3`)
+
+	if strings.Contains(s.logs(), "Culto") {
+		t.Error("log has a title")
+	}
+}
