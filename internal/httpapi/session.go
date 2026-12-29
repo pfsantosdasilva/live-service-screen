@@ -81,11 +81,16 @@ func (d Deps) requireSession(next http.HandlerFunc) http.HandlerFunc {
 // readJSON reads a body that is exactly one object with known fields into v.
 // If it cannot, it answers, naming the expected shape, and returns false.
 func readJSON(w http.ResponseWriter, r *http.Request, v any, shape string) bool {
+	return readJSONUpTo(w, r, v, shape, maxBody)
+}
+
+// readJSONUpTo is readJSON for the routes that take a longer body.
+func readJSONUpTo(w http.ResponseWriter, r *http.Request, v any, shape string, limit int64) bool {
 	if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
 		return false
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	err := dec.Decode(v)
 	if err == nil {

@@ -78,6 +78,22 @@ curl -b cookies.txt -H 'Content-Type: application/json' \
 
 With `make dev`, start it with `COOKIE_SECURE=false` so that curl keeps the cookie over plain http.
 
+## Songs
+
+A logged-in account keeps the song library. Reading needs a login too, because lyrics are usually copyrighted.
+
+| Route | Body |
+| --- | --- |
+| `GET /v1/songs?q=&limit=&offset=` | none; searches title, author and lyrics, ignoring accents and case |
+| `POST /v1/songs` | `{"title": "...", "author": "...", "lyrics": "..."}` |
+| `GET /v1/songs/{id}` | none; returns the song and its slides |
+| `PUT /v1/songs/{id}` | `{"version": N, "title": "...", "author": "...", "lyrics": "..."}`; 409 if someone else changed it |
+| `DELETE /v1/songs/{id}` | none |
+| `POST /v1/songs/preview` | `{"lyrics": "..."}`; returns the slides without saving |
+
+A blank line in the lyrics starts a new slide, and a slide has at most 4 lines. A line with only `Verso 1`, `Refrão`,
+`Ponte` or similar names the stanza below it; a `Refrão` with nothing below it repeats the last one.
+
 Settings are listed in [.env.example](.env.example). To run it on a server, see [docs/deploy.md](docs/deploy.md).
 
 ## License

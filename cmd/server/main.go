@@ -22,6 +22,7 @@ import (
 	"github.com/pfsantosdasilva/live-service-screen/internal/control"
 	"github.com/pfsantosdasilva/live-service-screen/internal/httpapi"
 	"github.com/pfsantosdasilva/live-service-screen/internal/kvclient"
+	"github.com/pfsantosdasilva/live-service-screen/internal/library"
 	"github.com/pfsantosdasilva/live-service-screen/internal/live"
 	"github.com/pfsantosdasilva/live-service-screen/internal/store"
 )
@@ -222,6 +223,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		TrustCFConnectingIP: cfg.TrustCFConnectingIP,
 
 		Control: control.New(hub, control.SampleOrder{}),
+		Songs:   library.New(db),
 	})
 	return serve(ctx, newServer(h, log), ln, shutdownTimeout)
 }
