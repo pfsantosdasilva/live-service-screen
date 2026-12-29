@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pfsantosdasilva/live-service-screen/internal/control"
+	"github.com/pfsantosdasilva/live-service-screen/internal/library"
 	"github.com/pfsantosdasilva/live-service-screen/internal/web"
 )
 
@@ -41,6 +42,9 @@ type Deps struct {
 
 	// Control serves /v1/control; without it or Auth there is no such route.
 	Control *control.Controller
+
+	// Songs serves /v1/songs; without it or Auth there is no such route.
+	Songs *library.Service
 }
 
 // New returns the handler for the whole server.
@@ -74,6 +78,9 @@ func New(d Deps) http.Handler {
 		d.sessionRoutes(mux)
 		if d.Control != nil {
 			d.controlRoutes(mux)
+		}
+		if d.Songs != nil {
+			d.songRoutes(mux)
 		}
 	}
 	get("/{$}", web.Page("follow.html"))
