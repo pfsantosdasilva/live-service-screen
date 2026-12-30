@@ -53,6 +53,8 @@ const app = {
       invalid_date: "Confira a data.",
       invalid_items: "Confira os itens do culto (o limite é 50). Uma das músicas pode ter sido apagada.",
       invalid_reference: "Confira os versículos do culto.",
+      invalid_announcement: "Confira os avisos do culto: título e texto são obrigatórios e não muito longos.",
+      body_too_large: "É texto demais para salvar de uma vez. Encurte os avisos.",
       invalid_query: "A busca é longa demais.",
       not_found: "Não encontrado: talvez tenha sido apagado em outro aparelho.",
       unauthorized: "Sua sessão terminou. Entre de novo.",

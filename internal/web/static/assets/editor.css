@@ -33,6 +33,9 @@ textarea {
 
 textarea { min-height: 16rem; resize: vertical; }
 
+/* An announcement is short. */
+#notice-text { min-height: 8rem; }
+
 fieldset.editor { display: block; min-width: 0; }
 
 ul,
@@ -66,3 +69,6 @@ li { margin-bottom: 0.5rem; overflow-wrap: anywhere; }
 
 /* A long passage scrolls, so that the buttons stay near. */
 .preview { max-height: 18rem; overflow-y: auto; }
+
+/* controle.css frames .preview: nothing to frame when there are no slides. */
+.preview:empty { display: none; }

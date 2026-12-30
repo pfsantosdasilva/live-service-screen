@@ -44,6 +44,19 @@ type stanza struct {
 // Slides divides pasted lyrics into slides. Blank lines separate stanzas, and a
 // line such as "Refrão" or "[Verso 2]" names the stanza that follows.
 func Slides(lyrics string) ([]control.Slide, error) {
+	return divide(lyrics, true)
+}
+
+// TextSlides divides text as Slides does, but every line is words: a line such
+// as "Final" or "10" names no stanza and is shown.
+func TextSlides(text string) ([]control.Slide, error) {
+	return divide(text, false)
+}
+
+// Normalize gives lines one kind of ending and spaces, as the slides have them.
+func Normalize(text string) string { return spaces.Replace(text) }
+
+func divide(lyrics string, markers bool) ([]control.Slide, error) {
 	if len(lyrics) > MaxLyricsLen {
 		return nil, ErrTooLarge
 	}
@@ -87,7 +100,7 @@ func Slides(lyrics string) ([]control.Slide, error) {
 		var err error
 		if line == "" {
 			err = end(false)
-		} else if label, isChorus, ok := marker(line); ok {
+		} else if label, isChorus, ok := marker(line); ok && markers {
 			err = end(true)
 			current = stanza{label: label, chorus: isChorus}
 		} else if len(line) > maxLineLen {

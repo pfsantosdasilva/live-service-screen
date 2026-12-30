@@ -10,6 +10,7 @@ import (
 
 	"github.com/pfsantosdasilva/live-service-screen/internal/control"
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
+	"github.com/pfsantosdasilva/live-service-screen/internal/worship"
 )
 
 const (
@@ -167,6 +168,8 @@ func (d Deps) previewSong(w http.ResponseWriter, r *http.Request) {
 	const shape = `{"lyrics": "..."}`
 	var body struct {
 		Lyrics *string `json:"lyrics"`
+		// The text of an announcement is divided by its own rules and limits.
+		Announcement bool `json:"announcement"`
 	}
 	if !readJSONUpTo(w, r, &body, shape, maxSongBody) {
 		return
@@ -175,7 +178,11 @@ func (d Deps) previewSong(w http.ResponseWriter, r *http.Request) {
 		writeInvalidBody(w, shape)
 		return
 	}
-	slides, err := library.Slides(*body.Lyrics)
+	divide := library.Slides
+	if body.Announcement {
+		divide = worship.AnnouncementSlides
+	}
+	slides, err := divide(*body.Lyrics)
 	if err != nil {
 		d.songError(w, r, "dividing lyrics", err)
 		return

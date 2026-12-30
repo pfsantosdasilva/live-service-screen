@@ -100,24 +100,32 @@ A blank line in the lyrics starts a new slide, and a slide has at most 4 lines. 
 
 ## Services
 
-A service is one meeting: a title, a date and up to 50 items in order. An item is a song of the library or a passage
-of the Bible, and either may appear twice. The page `/cultos` prepares a service: create it, add songs and verses, put
-them in order and choose it for the control page.
+A service is one meeting: a title, a date and up to 50 items in order. An item is a song of the library, a passage of
+the Bible or an announcement, and any may appear twice. The page `/cultos` prepares a service: create it, add songs,
+verses and announcements, put them in order and choose it for the control page.
 
 | Route | Body |
 | --- | --- |
 | `GET /v1/services?limit=&offset=` | none; newest date first, the current one marked |
 | `POST /v1/services` | `{"title": "...", "date": "YYYY-MM-DD"}` |
 | `GET /v1/services/{id}` | none; returns the service and its items |
-| `PUT /v1/services/{id}` | `{"version": N, "title": "...", "date": "...", "items": [{"id": "...", "song_id": "..."}, {"reference": "João 3:16"}]}` |
+| `PUT /v1/services/{id}` | `{"version": N, "title": "...", "date": "...", "items": [{"id": "...", "song_id": "..."}, {"reference": "João 3:16"}, {"announcement": {"title": "...", "text": "..."}}]}` |
 | `DELETE /v1/services/{id}` | none |
 | `PUT /v1/services/current` | `{"id": "..."}`; chooses the service the control page runs |
 | `POST /v1/bible/preview` | `{"reference": "Sl 23"}`; returns the canonical reference and its slides without saving |
 
 `PUT` replaces all the items at once, so adding, removing and reordering are one change. Send the `id` of an item to
-keep it, and none for a new item. Each item has either `song_id` or `reference`, never both; answers give its `kind`
-(`song` or `bible`) with the one that applies. If someone else changed the service since `version`, the answer is 409 with the
-current one. Items point to the songs, so a corrected lyric is seen at once, and a song in a service cannot be deleted.
+keep it, and none for a new item. Each item has exactly one of `song_id`, `reference` or `announcement`; answers give
+its `kind` (`song`, `bible` or `announcement`) with the one that applies, so it can be sent back unchanged. An item may
+keep its `id` while its song, passage or words change, but not its kind: that is refused, and the new thing needs a new
+item. If someone else changed the service since `version`, the answer is 409 with the current one. Items point to the
+songs, so a corrected lyric is seen at once, and a song in a service cannot be deleted. The body is at most 1 MiB.
+
+An announcement belongs to its service: it has a `title` (one line, at most 200 bytes) and a `text` (at most 2000 bytes
+and 20 slides, lines of at most 200 bytes). The text is divided as lyrics are, except that no line names a stanza:
+`Final` or `10` alone on a line is shown. `POST /v1/songs/preview` with `{"lyrics": "<text>", "announcement": true}`
+returns those slides without saving. A refused announcement answers 400 `invalid_announcement` with the field, the
+reason and the position.
 
 A reference is written as in Portuguese: `João 3:16`, `jo 3.16`, `1 Co 13:4-7`, `I Coríntios 13`, `Sl 23`,
 `Judas 3`. Accents are optional, except that `Jó` (or `job`) is needed for Job, since `jo` is John. A passage is a whole

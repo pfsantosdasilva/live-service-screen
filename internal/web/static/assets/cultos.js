@@ -14,6 +14,11 @@
   const verse = byId("verse");
   const versePreview = byId("verse-preview");
   const verseMessage = byId("verse-message");
+  const noticeTitle = byId("notice-title");
+  const noticeText = byId("notice-text");
+  const noticePreview = byId("notice-preview");
+  const noticeTitleMessage = byId("notice-title-message");
+  const noticeMessage = byId("notice-message");
   const newTitle = byId("new-title");
   const newDate = byId("new-date");
   const maxItems = 50;
@@ -31,16 +36,32 @@
   let verseAsked = 0; // the last preview asked for
   let versePreviewed = ""; // its text, or null once the field was edited
 
+  // What the server says is wrong with an announcement, and how to say it here.
+  const noticeProblems = [
+    ["text is empty", "Escreva o texto do aviso."],
+    ["text is longer", "O texto é grande demais. Divida em dois avisos."],
+    ["more than 20 slides", "São slides demais (o limite é 20). Divida em dois avisos."],
+    ["line longer", "Há uma linha grande demais. Quebre-a com Enter."],
+  ];
+  let noticeAsked = 0; // as for a passage
+  let noticePreviewed = "";
+  let editing = null; // the announcement that is in the form, of service.items
+
   let service = null; // the one in the editor: {id, version, items, saved, theirs}
 
   const values = () => ({
     title: title.value,
     date: date.value,
-    items: service.items.map(({ id, kind, song_id, reference }) =>
-      kind === "bible" ? { id, reference } : { id, song_id },
-    ),
+    items: service.items.map(({ id, kind, song_id, reference, announcement }) => {
+      if (kind === "bible") return { id, reference };
+      if (kind === "announcement") return { id, announcement };
+      return { id, song_id };
+    }),
   });
-  const dirty = () => service !== null && JSON.stringify(values()) !== service.saved;
+  const changed = () => service !== null && JSON.stringify(values()) !== service.saved;
+  // An announcement that is still in the form is not in the order yet.
+  const pending = () => editing !== null || (noticeTitle.value + noticeText.value).trim() !== "";
+  const dirty = () => changed() || (service !== null && pending());
   const discard = () => !dirty() || confirm("Há alterações não salvas. Descartar?");
 
   const brazilian = (day) => day.split("-").reverse().join("/");
@@ -99,7 +120,7 @@
     }
     service.items.push({ id: "", ...item });
     showItems();
-    const added = item.kind === "bible" ? "adicionado" : "adicionada";
+    const added = item.kind === "song" ? "adicionada" : "adicionado";
     note.textContent = `“${item.title}” ${added} na posição ${service.items.length}.`;
     return true;
   }
@@ -148,6 +169,76 @@
     return answer.data;
   }
 
+  function labelNotice() {
+    byId("notice-heading").textContent = editing ? "Editar aviso" : "Adicionar aviso";
+    byId("notice-add").textContent = editing ? "Atualizar aviso" : "Adicionar";
+    byId("notice-cancel").hidden = !editing;
+  }
+
+  // fillNotice puts an announcement of the order into the form, or empties it.
+  function fillNotice(item) {
+    noticeAsked++;
+    noticePreviewed = "";
+    editing = item;
+    noticeTitle.value = item?.announcement.title ?? "";
+    noticeText.value = item?.announcement.text ?? "";
+    noticeTitleMessage.textContent = noticeMessage.textContent = "";
+    noticePreview.replaceChildren();
+    labelNotice();
+  }
+
+  // Whether the form has words that would be lost.
+  const typedNotice = () =>
+    editing
+      ? noticeTitle.value !== editing.announcement.title || noticeText.value !== editing.announcement.text
+      : pending();
+
+  function editNotice(item) {
+    if (item !== editing && typedNotice() && !confirm("Descartar o aviso que está sendo escrito?")) return;
+    fillNotice(item);
+    previewNotice();
+    noticeTitle.focus();
+  }
+
+  // previewNotice is previewVerse for the text of an announcement. It returns
+  // the slides, or null.
+  async function previewNotice() {
+    const mine = ++noticeAsked;
+    const at = account.turn();
+    const target = service;
+    const text = noticeText.value;
+    noticePreviewed = text;
+    if (!text.trim()) {
+      noticeMessage.textContent = "";
+      noticePreview.replaceChildren();
+      return null;
+    }
+    const answer = await request("POST", "/v1/songs/preview", { lyrics: text, announcement: true });
+    if (mine !== noticeAsked || at !== account.turn() || target !== service) return null;
+    if (answer.status === 401) {
+      account.ended();
+      return null;
+    }
+    if (answer.status !== 200 || !answer.data) {
+      const error = answer.data?.error;
+      const known =
+        error?.code === "invalid_announcement" && noticeProblems.find(([part]) => error.message.includes(part));
+      noticeMessage.textContent = known ? known[1] : problem(answer);
+      noticePreview.replaceChildren();
+      return null;
+    }
+    noticeMessage.textContent = "";
+    noticePreview.replaceChildren(...answer.data.slides.map((slide) => element("li", slide.text)));
+    return answer.data.slides;
+  }
+
+  // titleProblem says why the title cannot be used, or nothing.
+  function titleProblem(typed) {
+    if (!typed) return "Escreva um título para o aviso.";
+    // The server counts bytes, and an accented letter takes two.
+    return new TextEncoder().encode(typed).length > 200 ? "O título é grande demais." : "";
+  }
+
   const account = app.start({
     view: byId("view"),
     shown() {
@@ -166,7 +257,8 @@
       ...service.items.map((item, index) => {
         const li = element("li", "", "item");
         const count = item.slides === undefined ? "" : ` · ${item.slides} slides`;
-        const name = item.kind === "bible" ? `Bíblia · ${item.title}` : item.title;
+        const prefix = { bible: "Bíblia · ", announcement: "Aviso · " }[item.kind] ?? "";
+        const name = prefix + item.title;
         li.append(element("p", `${index + 1}. ${name}${count}`));
         const actions = element("div", "", "actions");
         const button = (text, label, run, disabled) => {
@@ -187,7 +279,9 @@
         };
         button("↑ Subir", "Subir", move(index - 1, 0), index === 0);
         button("↓ Descer", "Descer", move(index + 1, 1), index === service.items.length - 1);
+        if (item.kind === "announcement") button("Editar", "Editar", () => editNotice(item));
         button("Remover", "Remover", () => {
+          if (item === editing) fillNotice(null);
           service.items.splice(index, 1);
           showItems();
         });
@@ -207,12 +301,18 @@
     byId("current").hidden = !saved.current;
     conflict.hidden = true;
     message.textContent = verseMessage.textContent = "";
+    // The form keeps its words, tied to the same item if it is still there.
+    if (editing) {
+      editing = service.items.find((item) => item.id !== "" && item.id === editing.id) ?? null;
+      labelNotice();
+    }
     showItems();
     browse.hidden = true;
     edit.hidden = false;
   }
 
   function close() {
+    fillNotice(null);
     service = null;
     edit.hidden = true;
     browse.hidden = false;
@@ -221,6 +321,7 @@
   function enter(saved) {
     search.value = "";
     clearVerse();
+    fillNotice(null);
     show(saved);
     findSongs();
     window.scrollTo(0, 0);
@@ -276,11 +377,17 @@
   // save returns whether the service is now as the editor has it.
   async function save() {
     conflict.hidden = true;
+    // A new item has no id yet: after saving it is found by its position.
+    const at = service.items.indexOf(editing);
     const answer = await send("PUT", "/v1/services/" + service.id, { version: service.version, ...values() });
     if (!answer) return false;
     if (answer.status === 200) {
       show(answer.data);
-      message.textContent = "Salvo.";
+      if (at >= 0) {
+        editing = service.items[at];
+        labelNotice();
+      }
+      message.textContent = typedNotice() ? "Salvo, mas sem o que está no formulário do aviso." : "Salvo.";
       reload();
       return true;
     }
@@ -300,7 +407,7 @@
     save();
   });
   byId("use").addEventListener("click", async () => {
-    if (dirty() && !(await save())) return;
+    if (changed() && !(await save())) return;
     const answer = await send("PUT", "/v1/services/current", { id: service.id });
     if (!answer) return;
     if (answer.status === 204) {
@@ -328,6 +435,44 @@
     }
   });
 
+  byId("notice-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("notice-add");
+    if (button.disabled || !service) return;
+    const target = editing;
+    noticeTitleMessage.textContent = titleProblem(noticeTitle.value.trim());
+    button.disabled = true;
+    const slides = await previewNotice();
+    button.disabled = false;
+    // Read again: the form may have been used while the answer was on its way.
+    const heading = noticeTitle.value.trim();
+    noticeTitleMessage.textContent = titleProblem(heading);
+    if (!noticeText.value.trim()) noticeMessage.textContent = "Escreva o texto do aviso.";
+    if (!slides || noticeTitleMessage.textContent || editing !== target) return;
+    const announcement = { title: heading, text: noticeText.value };
+    const item = { kind: "announcement", announcement, title: heading, slides: slides.length };
+    if (target) {
+      Object.assign(target, item);
+      fillNotice(null);
+      showItems();
+      noticeMessage.textContent = `“${heading}” atualizado.`;
+    } else if (add(item, noticeMessage)) {
+      const added = noticeMessage.textContent;
+      fillNotice(null);
+      noticeMessage.textContent = added;
+    }
+  });
+  byId("notice-cancel").addEventListener("click", () => fillNotice(null));
+  const previewNoticeLater = app.later(() => {
+    if (service && noticeText.value !== noticePreviewed) previewNotice();
+  }, 500);
+  noticeText.addEventListener("input", () => {
+    noticeAsked++;
+    noticePreviewed = null;
+    noticeMessage.textContent = "";
+    previewNoticeLater();
+  });
+  noticeTitle.addEventListener("input", () => (noticeTitleMessage.textContent = ""));
   byId("verse-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = byId("verse-add");

@@ -60,6 +60,21 @@
 <div class="actions"><button id="verse-add" type="submit">Adicionar</button></div>
 <p class="hint"><!--credit--></p>
 </form>
+<form id="notice-form" method="post" novalidate>
+<h2 id="notice-heading">Adicionar aviso</h2>
+<label for="notice-title">Título do aviso</label>
+<input id="notice-title" maxlength="200" autocomplete="off" aria-describedby="notice-title-message">
+<p id="notice-title-message" class="message" role="status"></p>
+<label for="notice-text">Texto do aviso</label>
+<textarea id="notice-text" aria-describedby="notice-hint notice-message"></textarea>
+<p id="notice-hint" class="hint">Deixe uma linha em branco para começar outro slide.</p>
+<p id="notice-message" class="message" role="status"></p>
+<ol id="notice-preview" class="slides preview" tabindex="0" aria-label="Slides do aviso"></ol>
+<div class="actions">
+<button id="notice-add" type="submit">Adicionar</button>
+<button id="notice-cancel" type="button" hidden>Cancelar</button>
+</div>
+</form>
 <p id="message" class="message" role="status"></p>
 <div id="conflict" hidden>
 <p class="message">Outra pessoa mudou este culto. As suas alterações continuam aqui.</p>
