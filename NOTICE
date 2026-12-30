@@ -1,0 +1,27 @@
+Bible text
+==========
+
+internal/bible/bible.txt.gz contains the text of the Bíblia Livre. It is not
+covered by the MIT licence of this repository.
+
+    Bíblia Livre, copyright © 2018 Diego Santos, Mario Sérgio, e Marco Teles,
+    http://sites.google.com/site/biblialivre/
+
+Licence: Creative Commons Attribution 3.0 Brazil (CC BY 3.0 BR),
+http://creativecommons.org/licenses/by/3.0/br/
+
+Source: https://ebible.org/Scriptures/porbr2018_usfm.zip, edition dated
+2026-11-28, SHA-256 of the zip
+60ebfc322853fcef27aa5d747bf523950f2c2ecebd8067718563af92bbc3e819
+
+Changes made to the source:
+
+- footnotes and cross references were removed, including one cross reference
+  left unmarked in Matthew 5:44;
+- the titles of the psalms were removed;
+- the marks around words added by the translators were removed, and the words
+  kept;
+- spaces around punctuation and before attached pronouns were tidied, and
+  parentheses left alone by a removed note were dropped;
+- Mark 5:19 (whose words the source has in 5:18) and Acts 28:29 have no text of
+  their own.
