@@ -15,6 +15,9 @@ const (
 	MaxSlides = 100
 	// A longer verse is too small to read on the projector.
 	maxSlideRunes = 220
+	// The licence asks for the credit where the text is shown, and a label is on
+	// every screen. Credit has the full words.
+	editionMark = " · Bíblia Livre"
 )
 
 // ErrTooLong means the passage makes more than MaxSlides slides.
@@ -38,7 +41,7 @@ func (r Reference) Slides() ([]control.Slide, error) {
 			if len(parts) > 1 {
 				label += fmt.Sprintf(" (%d/%d)", i+1, len(parts))
 			}
-			slides = append(slides, control.Slide{Text: text, Label: label})
+			slides = append(slides, control.Slide{Text: text, Label: label + editionMark})
 		}
 		if len(slides) > MaxSlides {
 			return nil, ErrTooLong

@@ -305,11 +305,11 @@ func TestRunAMixedOrder(t *testing.T) {
 	s.send("PUT", "/v1/services/current", `{"id":"`+id+`"}`, nil)
 
 	verse := s.move(t, "next")
-	if verse.Item != y || verse.Label != "João 3:16" || !strings.HasPrefix(verse.Text, "Porque Deus amou") {
+	if verse.Item != y || verse.Label != "João 3:16 · Bíblia Livre" || !strings.HasPrefix(verse.Text, "Porque Deus amou") {
 		t.Fatalf("first slide = %+v", verse)
 	}
 	s.check(t, "next", x, 0, "a um")
-	if got := s.move(t, "next"); got.Item != z || got.Label != "Salmo 23:1" {
+	if got := s.move(t, "next"); got.Item != z || got.Label != "Salmo 23:1 · Bíblia Livre" {
 		t.Fatalf("third = %+v", got)
 	}
 	s.check(t, "previous", x, 0, "a um")
@@ -375,7 +375,7 @@ func TestRunAnOrderWithAnAnnouncement(t *testing.T) {
 	s.check(t, "next", z, 0, "sábado")
 	s.check(t, "next", z, 1, "às 20h")
 	s.check(t, "next", x, 0, "a um")
-	if got := s.move(t, "next"); got.Item != y || got.Label != "João 3:16" {
+	if got := s.move(t, "next"); got.Item != y || got.Label != "João 3:16 · Bíblia Livre" {
 		t.Fatalf("passage = %+v", got)
 	}
 	s.check(t, "previous", x, 0, "a um")
