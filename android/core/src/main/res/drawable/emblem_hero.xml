@@ -1,15 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The emblem at a fixed size. The tile behind it shows only in the light theme,
-     where gold has too little contrast without a dark ground. -->
+<!-- The emblem at a fixed size, with clear space around it. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:width="@dimen/emblem_hero_tile_width"
         android:height="@dimen/emblem_hero_tile_height"
         android:gravity="center">
-        <shape>
-            <solid android:color="@color/emblem_tile" />
-            <corners android:radius="24dp" />
-        </shape>
+        <shape />
     </item>
     <item
         android:width="@dimen/emblem_hero_width"
