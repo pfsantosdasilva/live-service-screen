@@ -4,23 +4,25 @@
 // the stream is lost or back. It reconnects for as long as the page is open.
 function followStream(onState, onConnection) {
   const silenceLimit = 40000; // the server pings every 15 s
+  const wakeLimit = 17000; // a page just shown again expects the next ping on time
   const firstDelay = 1000;
   const maxDelay = 10000;
   let source = null;
   let delay = firstDelay;
   let retryTimer = 0;
   let watchdog = 0;
+  let lastHeard = 0;
   let version = -1;
 
   function heard() {
-    delay = firstDelay;
+    lastHeard = Date.now();
     onConnection(true);
-    arm();
+    arm(silenceLimit);
   }
 
-  function arm() {
+  function arm(limit) {
     clearTimeout(watchdog);
-    watchdog = setTimeout(lost, silenceLimit);
+    watchdog = setTimeout(lost, limit);
   }
 
   function close() {
@@ -42,7 +44,12 @@ function followStream(onState, onConnection) {
     close();
     source = new EventSource("/v1/live/stream");
     source.addEventListener("open", heard);
-    source.addEventListener("ping", heard);
+    source.addEventListener("ping", () => {
+      // Only a stream that lasted resets the delay: one that opens and drops
+      // at once must not be retried at full speed for ever.
+      delay = firstDelay;
+      heard();
+    });
     source.addEventListener("error", lost);
     source.addEventListener("state", (event) => {
       heard();
@@ -56,11 +63,19 @@ function followStream(onState, onConnection) {
       version = state.version;
       onState(state);
     });
-    arm();
+    arm(silenceLimit);
+  }
+
+  // A stream heard from recently is kept: switching pages must not drop it.
+  // After a longer sleep it may be dead without an error, so it is replaced.
+  function wake() {
+    const left = wakeLimit - (Date.now() - lastHeard);
+    if (source && left > 0 && left <= wakeLimit) arm(left);
+    else connect();
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") connect();
+    if (document.visibilityState === "visible") wake();
   });
   window.addEventListener("online", connect);
   connect();
