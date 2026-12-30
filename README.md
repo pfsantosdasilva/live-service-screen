@@ -117,6 +117,19 @@ current one. Items point to the songs, so a corrected lyric is seen at once, and
 
 Settings are listed in [.env.example](.env.example). To run it on a server, see [docs/deploy.md](docs/deploy.md).
 
+## Bible text
+
+The binary carries the Bíblia Livre, copyright © 2018 Diego Santos, Mario Sérgio, e Marco Teles,
+<http://sites.google.com/site/biblialivre/>, under [CC BY 3.0 BR](http://creativecommons.org/licenses/by/3.0/br/).
+Notes and cross references were removed; [NOTICE](NOTICE) lists every change and the source. No page shows verses yet.
+
+To rebuild `internal/bible/bible.txt.gz`, extract the USFM files of the source into an empty directory and run, from
+the repository root:
+
+```sh
+go run ./internal/bible/gen <directory>
+```
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except the Bible text (see above).
