@@ -131,7 +131,8 @@ reason and the position.
 A reference is written as in Portuguese: `João 3:16`, `jo 3.16`, `1 Co 13:4-7`, `I Coríntios 13`, `Sl 23`,
 `Judas 3`. Accents are optional, except that `Jó` (or `job`) is needed for Job, since `jo` is John. A passage is a whole
 chapter or a range inside one chapter. It is stored in canonical form, and its text, from the [Bíblia Livre](#bible-text)
-in the binary, is read when shown: one slide per verse, a long verse in parts, at most 100 slides. A refused reference
+in the binary, is read when shown: one slide per verse, a long verse in parts, at most 100 slides. The label of each slide
+has the reference and the name of the edition, which the licence asks for, on every screen. A refused reference
 answers 400 `invalid_reference` with the reason.
 
 A copy has its own item ids, so changing it leaves the old service as it was. The page `/cultos` offers it as

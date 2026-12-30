@@ -126,13 +126,13 @@ func TestCanonicalFormsRoundTrip(t *testing.T) {
 
 func TestSlides(t *testing.T) {
 	_, got, err := Passage("jo 3:16-17")
-	if err != nil || len(got) != 2 || got[0].Label != "João 3:16" || got[1].Label != "João 3:17" ||
+	if err != nil || len(got) != 2 || got[0].Label != "João 3:16 · Bíblia Livre" || got[1].Label != "João 3:17 · Bíblia Livre" ||
 		!strings.HasPrefix(got[0].Text, "Porque Deus amou") {
 		t.Fatalf("slides = %+v, %v", got, err)
 	}
 	// The longest verse.
 	_, got, err = Passage("Ester 8:9")
-	if err != nil || len(got) < 2 || got[0].Label != fmt.Sprintf("Ester 8:9 (1/%d)", len(got)) {
+	if err != nil || len(got) < 2 || got[0].Label != fmt.Sprintf("Ester 8:9 (1/%d) · Bíblia Livre", len(got)) {
 		t.Fatalf("slides = %+v, %v", got, err)
 	}
 	whole, _ := Text("EST", 8, 9)
