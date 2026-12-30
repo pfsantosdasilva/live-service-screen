@@ -275,9 +275,16 @@ func TestSyncWithNothingWritesNothing(t *testing.T) {
 // startKV serves an empty key-value server and returns its address and a stop.
 func startKV(t *testing.T, addr string) (string, func()) {
 	t.Helper()
-	ln, err := new(net.ListenConfig).Listen(context.Background(), "tcp", addr)
-	if err != nil {
-		t.Fatal(err)
+	// On a restart, a client that keeps dialing may hold the port for a moment.
+	var ln net.Listener
+	var err error
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if ln, err = new(net.ListenConfig).Listen(context.Background(), "tcp", addr); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
