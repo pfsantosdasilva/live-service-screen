@@ -22,6 +22,26 @@ func TestAnnouncementIsTidied(t *testing.T) {
 	}
 }
 
+func TestLongParagraphContinuesOnTheNextSlide(t *testing.T) {
+	first := strings.Repeat("ação ", 25) + "fim."               // a sentence that ends in the second half
+	second := strings.TrimSpace(strings.Repeat("palavra ", 60)) // no sentence to divide at
+	slides, err := AnnouncementSlides("Antes\n" + first + " " + second + "\nDepois")
+	if err != nil || len(slides) != 5 {
+		t.Fatalf("slides = %+v, %v", slides, err)
+	}
+	var words []string
+	for _, s := range slides {
+		if len(s.Text) > 210 || s.Label != "" {
+			t.Errorf("slide = %+v", s)
+		}
+		words = append(words, strings.Fields(s.Text)...)
+	}
+	if slides[0].Text != "Antes" || slides[1].Text != first || !strings.HasSuffix(slides[4].Text, "\nDepois") ||
+		strings.Join(words, " ") != "Antes "+first+" "+second+" Depois" {
+		t.Errorf("slides = %+v", slides)
+	}
+}
+
 func TestAnnouncementLimits(t *testing.T) {
 	line := strings.Repeat("a", 199)
 	longest := strings.TrimSuffix(strings.Repeat(line+"\n", MaxAnnouncementLen/200), "\n") // 1999 bytes
@@ -42,7 +62,7 @@ func TestAnnouncementLimits(t *testing.T) {
 		"not UTF-8":       {"a", "a\xff", "not valid UTF-8"},
 		"long text":       {"a", longest + "aa", "text is longer than 2000 bytes"},
 		"too many slides": {"a", twenty + "\n\na", "more than 20 slides"},
-		"long line":       {"a", line + "aa", "line longer"},
+		"long word":       {"a", line + "aa", "word longer"},
 	} {
 		_, err := changeOf(Entry{Announcement: &Announcement{Title: c.title, Text: c.text}}, 3)
 		var input *library.InputError

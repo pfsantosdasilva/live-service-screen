@@ -123,8 +123,8 @@ item. If someone else changed the service since `version`, the answer is 409 wit
 songs, so a corrected lyric is seen at once, and a song in a service cannot be deleted. The body is at most 1 MiB.
 
 An announcement belongs to its service: it has a `title` (one line, at most 200 bytes) and a `text` (at most 2000 bytes
-and 20 slides, lines of at most 200 bytes). The text is divided as lyrics are, except that no line names a stanza:
-`Final` or `10` alone on a line is shown. `POST /v1/songs/preview` with `{"lyrics": "<text>", "announcement": true}`
+and 20 slides). The text is divided as lyrics are, except that a line over 200 bytes continues on the next slide and no
+line names a stanza: `Final` or `10` alone on a line is shown. `POST /v1/songs/preview` with `{"lyrics": "<text>", "announcement": true}`
 returns those slides without saving. A refused announcement answers 400 `invalid_announcement` with the field, the
 reason and the position.
 

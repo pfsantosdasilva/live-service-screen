@@ -41,7 +41,7 @@
     ["text is empty", "Escreva o texto do aviso."],
     ["text is longer", "O texto é grande demais. Divida em dois avisos."],
     ["more than 20 slides", "São slides demais (o limite é 20). Divida em dois avisos."],
-    ["line longer", "Há uma linha grande demais. Quebre-a com Enter."],
+    ["word longer", "Há uma palavra ou link grande demais."],
   ];
   let noticeAsked = 0; // as for a passage
   let noticePreviewed = "";

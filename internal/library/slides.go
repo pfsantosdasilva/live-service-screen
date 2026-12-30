@@ -48,7 +48,8 @@ func Slides(lyrics string) ([]control.Slide, error) {
 }
 
 // TextSlides divides text as Slides does, but every line is words: a line such
-// as "Final" or "10" names no stanza and is shown.
+// as "Final" or "10" names no stanza and is shown. A line too long for a slide,
+// such as a pasted paragraph, continues on the next one.
 func TextSlides(text string) ([]control.Slide, error) {
 	return divide(text, false)
 }
@@ -103,6 +104,18 @@ func divide(lyrics string, markers bool) ([]control.Slide, error) {
 		} else if label, isChorus, ok := marker(line); ok && markers {
 			err = end(true)
 			current = stanza{label: label, chorus: isChorus}
+		} else if len(line) > maxLineLen && !markers {
+			err = end(false)
+			for err == nil && len(line) > maxLineLen {
+				at := lineCut(line)
+				if at < 0 {
+					err = &InputError{"lyrics", fmt.Sprintf("have a word longer than %d bytes (line %d)", maxLineLen, number)}
+					break
+				}
+				slides = append(slides, control.Slide{Text: strings.TrimSpace(line[:at])})
+				line = strings.TrimSpace(line[at:])
+			}
+			current.lines = append(current.lines, line)
 		} else if len(line) > maxLineLen {
 			err = &InputError{"lyrics", fmt.Sprintf("have a line longer than %d bytes (line %d)", maxLineLen, number)}
 		} else {
@@ -116,6 +129,19 @@ func divide(lyrics string, markers bool) ([]control.Slide, error) {
 		return nil, err
 	}
 	return slides, nil
+}
+
+// lineCut is where to divide a line that is too long: after the last sentence
+// that ends in the second half of what fits, or at the last space. It is -1 if
+// there is no space.
+func lineCut(line string) int {
+	fits := line[:maxLineLen+1]
+	for i := len(fits) - 1; i > maxLineLen/2; i-- {
+		if fits[i] == ' ' && strings.IndexByte(".!?", fits[i-1]) >= 0 {
+			return i
+		}
+	}
+	return strings.LastIndexByte(fits, ' ')
 }
 
 // marker reports whether the whole line names a stanza, and with what label.
