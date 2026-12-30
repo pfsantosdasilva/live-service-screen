@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The palette of both apps, taken from the church's logo. The site uses the same values. -->
+<resources>
+    <color name="background">#FFFBF4</color>
+    <color name="surface">#F4EDE0</color>
+    <color name="text">#1E1911</color>
+    <color name="muted">#5C5347</color>
+    <color name="border">#7D705C</color>
+    <color name="accent">#94380F</color>
+    <color name="gold">#D5A420</color>
+    <color name="on_gold">#14100A</color>
+    <color name="gold_edge">#94380F</color>
+    <color name="notice">#7A4B00</color>
+    <color name="notice_background">#FFE4B5</color>
+    <color name="notice_text">#3D2600</color>
+    <color name="emblem_tile">#040507</color>
+    <color name="icon_background">#000000</color>
+    <bool name="light_system_bars">true</bool>
+</resources>

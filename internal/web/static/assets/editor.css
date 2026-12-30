@@ -12,7 +12,7 @@ nav a {
   justify-content: center;
   min-height: 3rem;
   border: 1px solid var(--border);
-  border-radius: 0.6rem;
+  border-radius: 0.75rem;
 }
 
 nav a[aria-current] { border: 3px solid var(--accent); font-weight: 700; }
@@ -25,7 +25,7 @@ textarea {
   min-height: 3rem;
   padding: 0.5rem;
   border: 1px solid var(--border);
-  border-radius: 0.6rem;
+  border-radius: 0.75rem;
   background: var(--background);
   color: var(--text);
   font: inherit;
@@ -51,19 +51,24 @@ li { margin-bottom: 0.5rem; overflow-wrap: anywhere; }
 
 .actions button { flex: 1 1 8rem; }
 
-.item { padding: 0.75rem; border-radius: 0.6rem; background: var(--surface); }
+.item { padding: 0.75rem; border-radius: 0.75rem; background: var(--surface); }
 
 .item p { margin: 0; }
 
 .item button { background: var(--background); }
 
-.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.primary {
+  border: 2px solid var(--gold-edge);
+  background: var(--gold);
+  color: var(--on-gold);
+  font-weight: 700;
+}
 
 .message { color: var(--notice); font-weight: 600; }
 
 .hint { color: var(--muted); font-size: 0.9rem; }
 
-.slides li { padding: 0.75rem; border-radius: 0.6rem; background: var(--surface); white-space: pre-wrap; }
+.slides li { padding: 0.75rem; border-radius: 0.75rem; background: var(--surface); white-space: pre-wrap; }
 
 .slides small { display: block; color: var(--muted); }
 

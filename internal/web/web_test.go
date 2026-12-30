@@ -69,6 +69,19 @@ func TestEveryReferencedAssetExists(t *testing.T) {
 	}
 }
 
+// The server names each type itself, so a new kind of image needs its own.
+func TestImagesAreServedWithTheirType(t *testing.T) {
+	for name, want := range map[string]string{"icon.png": "image/png", "emblem.webp": "image/webp"} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/assets/"+name, nil)
+		r.SetPathValue("file", name)
+		w := httptest.NewRecorder()
+		Asset(http.NotFound).ServeHTTP(w, r)
+		if got := w.Header().Get("Content-Type"); w.Code != http.StatusOK || got != want {
+			t.Errorf("%s: status %d, type %q, want %q", name, w.Code, got, want)
+		}
+	}
+}
+
 func TestUnknownPagePanics(t *testing.T) {
 	defer func() {
 		if recover() == nil {

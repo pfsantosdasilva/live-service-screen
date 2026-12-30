@@ -1,24 +1,27 @@
 :root {
   color-scheme: light dark;
-  --background: #ffffff;
-  --surface: #eeeeee;
-  --text: #161616;
-  --muted: #555555;
-  --border: #767676;
-  --accent: #0b57d0;
-  --on-accent: #ffffff;
+  --background: #fffbf4;
+  --surface: #f4ede0;
+  --text: #1e1911;
+  --muted: #5c5347;
+  --border: #7d705c;
+  --accent: #94380f;
+  --gold: #d5a420;
+  --on-gold: #14100a;
+  /* Gold alone has too little contrast on the light background. */
+  --gold-edge: #94380f;
   --notice: #7a4b00;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #101010;
-    --surface: #222222;
-    --text: #f2f2f2;
-    --muted: #b4b4b4;
-    --border: #8a8a8a;
-    --accent: #9cc2ff;
-    --on-accent: #06152e;
+    --background: #0f0d0a;
+    --surface: #1d1914;
+    --text: #f5efe3;
+    --muted: #bdb3a3;
+    --border: #8c7f69;
+    --accent: #d5a420;
+    --gold-edge: #d5a420;
     --notice: #ffc766;
   }
 }
@@ -34,6 +37,7 @@ body {
     0 max(1rem, env(safe-area-inset-left));
   background: var(--background);
   color: var(--text);
+  accent-color: var(--accent);
   font-family: system-ui, sans-serif;
   line-height: 1.4;
 }
@@ -50,7 +54,7 @@ button,
   min-height: 3rem;
   padding: 0.5rem 1rem;
   border: 1px solid var(--border);
-  border-radius: 0.6rem;
+  border-radius: 0.75rem;
   background: var(--surface);
   touch-action: manipulation;
 }
@@ -69,15 +73,15 @@ fieldset { display: flex; gap: 0.75rem; margin: 0; padding: 0; border: 0; }
   min-height: 3rem;
   padding: 0.5rem;
   border: 1px solid var(--border);
-  border-radius: 0.6rem;
+  border-radius: 0.75rem;
   background: var(--background);
 }
 
 #login-button,
 #next {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  border: 2px solid var(--gold-edge);
+  background: var(--gold);
+  color: var(--on-gold);
   font-weight: 700;
 }
 
@@ -99,7 +103,7 @@ section { margin-top: 1rem; }
 
 #blank-mark { margin: 0 0 0.25rem; }
 
-.preview { padding: 0.75rem; border-radius: 0.6rem; background: var(--surface); }
+.preview { padding: 0.75rem; border-radius: 0.75rem; background: var(--surface); }
 
 .preview .slide { font-size: 1rem; }
 

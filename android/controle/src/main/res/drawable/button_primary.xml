@@ -4,7 +4,9 @@
     <item>
         <shape>
             <solid android:color="@color/primary" />
-            <corners android:radius="10dp" />
+            <!-- Gold alone has too little contrast on the light background. -->
+            <stroke android:width="2dp" android:color="@color/primary_edge" />
+            <corners android:radius="@dimen/radius" />
         </shape>
     </item>
 </ripple>
