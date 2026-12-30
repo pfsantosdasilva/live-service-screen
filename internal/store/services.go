@@ -51,7 +51,7 @@ type rowsQuerier interface {
 // that they agree without a transaction. where is fixed text.
 func readService(ctx context.Context, q rowsQuerier, where string, args ...any) (worship.Service, error) {
 	rows, err := q.QueryContext(ctx, `SELECT s.id, s.title, s.date, s.version, s.updated_at, c.one IS NOT NULL,
-		i.id, i.kind, i.song_id, so.title, so.lyrics
+		i.id, i.kind, i.song_id, i.reference, so.title, so.lyrics
 		FROM services s
 		LEFT JOIN current_service c ON c.service_id = s.id
 		LEFT JOIN service_items i ON i.service_id = s.id
@@ -65,15 +65,16 @@ func readService(ctx context.Context, q rowsQuerier, where string, args ...any) 
 	found := false
 	for rows.Next() {
 		var updated int64
-		var id, kind, songID, title, lyrics sql.NullString
+		var id, kind, songID, reference, title, lyrics sql.NullString
 		if err := rows.Scan(&service.ID, &service.Title, &service.Date, &service.Version, &updated, &service.Current,
-			&id, &kind, &songID, &title, &lyrics); err != nil {
+			&id, &kind, &songID, &reference, &title, &lyrics); err != nil {
 			return worship.Service{}, fmt.Errorf("reading service: %w", err)
 		}
 		service.UpdatedAt, found = time.Unix(0, updated).UTC(), true
 		if id.Valid {
 			service.Items = append(service.Items, worship.Item{
-				ID: id.String, Kind: kind.String, SongID: songID.String, Title: title.String, Lyrics: lyrics.String,
+				ID: id.String, Kind: kind.String, SongID: songID.String, Reference: reference.String,
+				Title: title.String, Lyrics: lyrics.String,
 			})
 		}
 	}
@@ -131,6 +132,13 @@ func replaceItems(ctx context.Context, tx *sql.Tx, current worship.Service, item
 		}
 		if !item.New && !had[item.ID] {
 			return refused("have an unknown id")
+		}
+		if item.Kind == worship.KindBible {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO service_items (service_id, id, position, kind, reference)
+				VALUES (?, ?, ?, ?, ?)`, current.ID, item.ID, i, item.Kind, item.Reference); err != nil {
+				return fmt.Errorf("saving item: %w", err)
+			}
+			continue
 		}
 		// Inserts nothing if there is no such song.
 		res, err := tx.ExecContext(ctx, `INSERT INTO service_items (service_id, id, position, kind, song_id)

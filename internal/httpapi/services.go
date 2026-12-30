@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/pfsantosdasilva/live-service-screen/internal/bible"
+	"github.com/pfsantosdasilva/live-service-screen/internal/control"
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
 	"github.com/pfsantosdasilva/live-service-screen/internal/worship"
 )
@@ -19,7 +21,7 @@ const (
 	maxServicePage  = 100
 )
 
-// serviceRoutes adds /v1/services.
+// serviceRoutes adds /v1/services and the preview of a passage for them.
 func (d Deps) serviceRoutes(mux *http.ServeMux) {
 	read := func(pattern string, h http.HandlerFunc) {
 		mux.Handle(pattern, noStore(d.requireSession(h)))
@@ -37,6 +39,8 @@ func (d Deps) serviceRoutes(mux *http.ServeMux) {
 	change("PUT /v1/services/{id}", d.updateService)
 	change("DELETE /v1/services/{id}", d.deleteService)
 	refuse("/v1/services/{id}", "GET, HEAD, PUT, DELETE")
+	change("POST /v1/bible/preview", d.previewPassage)
+	refuse("/v1/bible/preview", "POST")
 	change("PUT /v1/services/current", d.chooseService)
 	// One by one, as for /v1/songs/preview.
 	for _, method := range []string{"GET", "POST", "DELETE", "PATCH"} {
@@ -55,17 +59,18 @@ type serviceBody struct {
 }
 
 type itemBody struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"`
-	SongID string `json:"song_id"`
-	Title  string `json:"title"`
-	Slides int    `json:"slides"`
+	ID        string `json:"id"`
+	Kind      string `json:"kind"`
+	SongID    string `json:"song_id,omitempty"`
+	Reference string `json:"reference,omitempty"`
+	Title     string `json:"title"`
+	Slides    int    `json:"slides"`
 }
 
 func newServiceBody(s worship.Service) serviceBody {
 	items := make([]itemBody, 0, len(s.Items))
 	for _, i := range s.Items {
-		items = append(items, itemBody{i.ID, i.Kind, i.SongID, i.Title, len(i.Slides)})
+		items = append(items, itemBody{i.ID, i.Kind, i.SongID, i.Reference, i.Title, len(i.Slides)})
 	}
 	return serviceBody{s.ID, s.Title, s.Date, s.Version, s.UpdatedAt, s.Current, items}
 }
@@ -130,14 +135,15 @@ func (d Deps) createService(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) updateService(w http.ResponseWriter, r *http.Request) {
-	const shape = `{"version": N, "title": "...", "date": "YYYY-MM-DD", "items": [{"id": "...", "song_id": "..."}]}`
+	const shape = `{"version": N, "title": "...", "date": "YYYY-MM-DD", "items": [{"id": "...", "song_id": "..."}, {"reference": "..."}]}`
 	var body struct {
 		Version *int64  `json:"version"`
 		Title   *string `json:"title"`
 		Date    *string `json:"date"`
 		Items   *[]struct {
-			ID     string `json:"id"` // empty for a new item
-			SongID string `json:"song_id"`
+			ID        string `json:"id"` // empty for a new item
+			SongID    string `json:"song_id"`
+			Reference string `json:"reference"`
 		} `json:"items"`
 	}
 	if !readJSONUpTo(w, r, &body, shape, maxServiceBody) {
@@ -149,7 +155,7 @@ func (d Deps) updateService(w http.ResponseWriter, r *http.Request) {
 	}
 	entries := make([]worship.Entry, len(*body.Items))
 	for i, item := range *body.Items {
-		entries[i] = worship.Entry{ID: item.ID, SongID: item.SongID}
+		entries[i] = worship.Entry{ID: item.ID, SongID: item.SongID, Reference: item.Reference}
 	}
 	s, err := d.Services.Update(r.Context(), r.PathValue("id"), *body.Version, *body.Title, *body.Date, entries)
 	switch {
@@ -194,6 +200,38 @@ func (d Deps) chooseService(w http.ResponseWriter, r *http.Request) {
 	}
 	d.logService(r, "chosen", *body.ID)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// previewPassage shows the slides of a passage without saving it.
+func (d Deps) previewPassage(w http.ResponseWriter, r *http.Request) {
+	const shape = `{"reference": "..."}`
+	var body struct {
+		Reference *string `json:"reference"`
+	}
+	if !readJSON(w, r, &body, shape) {
+		return
+	}
+	if body.Reference == nil {
+		writeInvalidBody(w, shape)
+		return
+	}
+	ref, slides, err := bible.Passage(*body.Reference)
+	if err != nil {
+		d.serviceError(w, r, "reading a passage", passageError(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Reference string          `json:"reference"`
+		Slides    []control.Slide `json:"slides"`
+	}{ref.String(), slides})
+}
+
+// passageError turns a refusal of the reader into the error of the field.
+func passageError(err error) error {
+	if reason := bible.Reason(err); reason != "" {
+		return &library.InputError{Field: "reference", Reason: reason}
+	}
+	return err
 }
 
 // logService records who changed which service, never its title.

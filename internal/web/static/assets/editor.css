@@ -63,3 +63,6 @@ li { margin-bottom: 0.5rem; overflow-wrap: anywhere; }
 .slides li { padding: 0.75rem; border-radius: 0.6rem; background: var(--surface); white-space: pre-wrap; }
 
 .slides small { display: block; color: var(--muted); }
+
+/* A long passage scrolls, so that the buttons stay near. */
+.preview { max-height: 18rem; overflow-y: auto; }

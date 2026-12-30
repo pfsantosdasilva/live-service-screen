@@ -34,3 +34,7 @@ func fold(s string) string {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	}), " ")
 }
+
+// Fold is how searches compare text: lowercase, without accents, and with
+// everything but letters and digits collapsed to one space.
+func Fold(s string) string { return fold(s) }
