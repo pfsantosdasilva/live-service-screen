@@ -243,6 +243,97 @@ func TestPassageItems(t *testing.T) {
 	}
 }
 
+func TestAnnouncementItems(t *testing.T) {
+	ctx := context.Background()
+	s, l := newLibrary(t)
+	p := worship.New(s)
+	song := addSong(t, l, "A inventada", "", "um")
+	service := addService(t, p, "Culto", "2026-01-04", song.ID)
+	words := &worship.Announcement{Title: "Ensaio", Text: "sábado\n\nàs 19h"}
+	saved, err := p.Update(ctx, service.ID, 2, "Culto", "2026-01-04",
+		[]worship.Entry{{Announcement: words}, {ID: service.Items[0].ID, SongID: song.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := saved.Items[0].ID
+	if got := saved.Items[0]; got.Kind != worship.KindAnnouncement || got.Title != "Ensaio" || got.Text != words.Text ||
+		len(got.Slides) != 2 || saved.Items[1].Title != "A inventada" {
+		t.Fatalf("service = %+v", saved)
+	}
+
+	// The words may change under the same id, the kind may not.
+	edited, err := p.Update(ctx, service.ID, 3, "Culto", "2026-01-04",
+		[]worship.Entry{{ID: id, Announcement: &worship.Announcement{Title: "Novo", Text: "domingo"}}})
+	if err != nil || edited.Items[0].ID != id || edited.Items[0].Title != "Novo" || len(edited.Items[0].Slides) != 1 {
+		t.Fatalf("edited = %+v, %v", edited, err)
+	}
+	for _, entry := range []worship.Entry{{ID: id, SongID: song.ID}, {ID: id, Reference: "Sl 23"}} {
+		_, err := p.Update(ctx, service.ID, 4, "Culto", "2026-01-04", []worship.Entry{entry})
+		if !errors.Is(err, library.ErrInvalid) || !strings.Contains(err.Error(), "change the kind of an id at position 1") {
+			t.Errorf("Update(%+v) = %v", entry, err)
+		}
+	}
+
+	// The database keeps the words with announcements and nowhere else.
+	for _, values := range []string{
+		"'announcement', NULL, NULL, NULL, NULL",
+		"'announcement', NULL, NULL, 't', NULL",
+		"'announcement', NULL, NULL, NULL, 'x'",
+		"'announcement', '" + song.ID + "', NULL, 't', 'x'",
+		"'announcement', NULL, 'Salmo 23', 't', 'x'",
+		"'song', '" + song.ID + "', NULL, 't', NULL",
+		"'song', '" + song.ID + "', NULL, NULL, 'x'",
+		"'bible', NULL, 'Salmo 23', 't', 'x'",
+	} {
+		_, err := s.db.ExecContext(ctx, "INSERT INTO service_items (service_id, id, position, kind, song_id, reference, title, text) "+ //nolint:gosec
+			"VALUES ('"+service.ID+"', 'x', 9, "+values+")")
+		if err == nil || !strings.Contains(err.Error(), "CHECK") {
+			t.Errorf("insert %s = %v, want a failed check", values, err)
+		}
+	}
+}
+
+// A database with songs and passages keeps them when announcements arrive.
+func TestAnnouncementMigrationKeepsItems(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "live.db")
+	old := fstest.MapFS{}
+	for _, name := range []string{
+		"0001_application_id.sql", "0002_accounts_sessions.sql", "0003_songs.sql", "0004_services.sql",
+		"0005_bible_items.sql",
+	} {
+		body, err := embedded.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old[name] = &fstest.MapFile{Data: body}
+	}
+	s, err := open(ctx, path, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `
+		INSERT INTO songs VALUES ('a', 'A inventada', '', 'um', 1, 0, 'a inventada', 'um');
+		INSERT INTO services VALUES ('s', 'Culto', '2026-01-04', 2, 0);
+		INSERT INTO service_items VALUES ('s', 'i', 0, 'song', 'a', NULL), ('s', 'j', 1, 'bible', NULL, 'Salmo 23');
+		INSERT INTO current_service VALUES (1, 's');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s = openStore(t, path)
+	got, err := worship.New(s).Get(ctx, "s")
+	if err != nil || !got.Current || !slices.Equal(itemIDs(got), []string{"i", "j"}) ||
+		got.Items[0].Title != "A inventada" || got.Items[1].Title != "Salmo 23" || len(got.Items[1].Slides) != 6 {
+		t.Fatalf("after the upgrade = %+v, %v", got, err)
+	}
+	if bad := queryStrings(t, s, "SELECT 'broken' FROM pragma_foreign_key_check"); len(bad) != 0 {
+		t.Error("foreign keys are broken")
+	}
+}
+
 // A database from before passages keeps its services when it is upgraded.
 func TestPassageMigrationKeepsItems(t *testing.T) {
 	ctx := context.Background()

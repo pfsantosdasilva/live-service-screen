@@ -37,12 +37,13 @@ func newServiceServer(t *testing.T) controlServer {
 type serviceAnswer struct {
 	ID    string
 	Items []struct {
-		ID        string
-		Kind      string
-		SongID    string `json:"song_id"`
-		Reference string
-		Title     string
-		Slides    int
+		ID           string
+		Kind         string
+		SongID       string `json:"song_id"`
+		Reference    string
+		Announcement *worship.Announcement
+		Title        string
+		Slides       int
 	}
 }
 
@@ -73,21 +74,30 @@ func (s controlServer) service(t *testing.T) string {
 }
 
 // put replaces the items of a service; an entry is "song" or "item:song". A
-// song written "@João 3:16" is a passage.
+// song written "@João 3:16" is a passage, and one written "!Ensaio|sábado" an
+// announcement.
 func (s controlServer) put(t *testing.T, id string, version int, entries ...string) serviceAnswer {
 	t.Helper()
 	items := []string{}
 	for _, e := range entries {
 		item, song, kept := strings.Cut(e, ":")
 		// A passage has a colon of its own.
-		if !kept || strings.HasPrefix(e, "@") {
+		if !kept || strings.HasPrefix(e, "@") || strings.HasPrefix(e, "!") {
 			item, song = "", e
 		}
-		field := "song_id"
+		field, value := "song_id", any(song)
 		if passage, ok := strings.CutPrefix(song, "@"); ok {
-			field, song = "reference", passage
+			field, value = "reference", passage
 		}
-		items = append(items, `{"id":"`+item+`","`+field+`":"`+song+`"}`)
+		if words, ok := strings.CutPrefix(song, "!"); ok {
+			title, text, _ := strings.Cut(words, "|")
+			field, value = "announcement", worship.Announcement{Title: title, Text: text}
+		}
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items = append(items, `{"id":"`+item+`","`+field+`":`+string(encoded)+`}`)
 	}
 	res := s.send("PUT", "/v1/services/"+id, `{"version":`+strconv.Itoa(version)+
 		`,"title":"Culto","date":"2026-01-04","items":[`+strings.Join(items, ",")+`]}`, nil)
@@ -315,7 +325,7 @@ func TestPassagesRefused(t *testing.T) {
 	}
 	for _, item := range []string{`{}`, `{"song_id":"x","reference":"João 3:16"}`, `{"id":"","reference":""}`} {
 		expect(t, s.send("PUT", path, put(item), nil), 400,
-			`"code":"invalid_items","message":"Items need either a song_id or a reference at position 1"`)
+			`"code":"invalid_items","message":"Items need one of song_id, reference or announcement at position 1"`)
 	}
 	expect(t, s.send("PUT", path, put(`{"reference":"João 99"}`), nil), 400,
 		`"code":"invalid_reference","message":"Reference names a chapter the book does not have at position 1"`)
@@ -341,4 +351,89 @@ func TestPassagesRefused(t *testing.T) {
 	expect(t, s.send("GET", path, "", nil), 200, `"version":1,`)
 	many := strings.Repeat(`{"id":"","reference":"1 Tessalonicenses 5:16-18"},`, worship.MaxItems)
 	expect(t, s.send("PUT", path, put(strings.TrimSuffix(many, ",")), nil), 200, `"version":2`)
+}
+
+func TestRunAnOrderWithAnAnnouncement(t *testing.T) {
+	s := newServiceServer(t)
+	song := s.song(t, "A inventada", "a um")
+	id := s.service(t)
+	first := s.put(t, id, 1, song, "@joao 3:16", "!Ensaio|sábado\n\nàs 19h")
+	x, y, z := first.Items[0].ID, first.Items[1].ID, first.Items[2].ID
+	got := first.Items[2]
+	if got.Kind != "announcement" || got.Title != "Ensaio" || got.Slides != 2 || got.SongID+got.Reference != "" ||
+		got.Announcement == nil || *got.Announcement != (worship.Announcement{Title: "Ensaio", Text: "sábado\n\nàs 19h"}) {
+		t.Fatalf("announcement = %+v", got)
+	}
+	// Reordered and reworded, under the same ids.
+	after := s.put(t, id, 2, z+":!Ensaio geral|sábado\n\nàs 20h", x+":"+song, y+":@João 3:16")
+	if after.Items[0].ID != z || after.Items[0].Title != "Ensaio geral" || after.Items[1].ID != x {
+		t.Fatalf("items = %+v", after.Items)
+	}
+	s.send("PUT", "/v1/services/current", `{"id":"`+id+`"}`, nil)
+	expect(t, s.send("GET", "/v1/control", "", nil), 200, `{"id":"`+z+`","title":"Ensaio geral","slides":[{"text":"sábado"`)
+
+	s.check(t, "next", z, 0, "sábado")
+	s.check(t, "next", z, 1, "às 20h")
+	s.check(t, "next", x, 0, "a um")
+	if got := s.move(t, "next"); got.Item != y || got.Label != "João 3:16" {
+		t.Fatalf("passage = %+v", got)
+	}
+	s.check(t, "previous", x, 0, "a um")
+	s.check(t, "previous", z, 1, "às 20h")
+	if got := s.hub.Current(); got.Label != "" {
+		t.Errorf("label = %q", got.Label)
+	}
+	if strings.Contains(s.logs(), "Ensaio") {
+		t.Error("log has a title")
+	}
+}
+
+func TestAnnouncementsRefused(t *testing.T) {
+	s := newServiceServer(t)
+	song := s.song(t, "A inventada", "um")
+	id := s.service(t)
+	path := "/v1/services/" + id
+	kept := s.put(t, id, 1, "!a|b").Items[0].ID
+	put := func(items string) string {
+		return `{"version":2,"title":"a","date":"2026-01-04","items":[` + items + `]}`
+	}
+	const words = `"announcement":{"title":"a","text":"b"}`
+	for _, item := range []string{`{"song_id":"x",` + words + `}`, `{"reference":"Sl 23",` + words + `}`, `{"announcement":null}`} {
+		expect(t, s.send("PUT", path, put(item), nil), 400, `need one of song_id, reference or announcement at position 1`)
+	}
+	for body, message := range map[string]string{
+		`{}`:                             "Announcement title is empty",
+		`{"title":"a"}`:                  "Announcement text is empty",
+		`{"title":" ","text":"b"}`:       "Announcement title is empty",
+		`{"title":"a","text":" \n "}`:    "Announcement text is empty",
+		`{"title":"a\tb","text":"b"}`:    "Announcement title has characters that are not allowed",
+		`{"title":"a","text":"b\u0000"}`: "Announcement text is refused: its words have control characters",
+		`{"title":"a","text":"` + strings.Repeat("a ", 1001) + `"}`: "Announcement text is longer than 2000 bytes",
+	} {
+		expect(t, s.send("PUT", path, put(`{`+words+`},{"announcement":`+body+`}`), nil), 400,
+			`"code":"invalid_announcement","message":"`+message+` at position 2"`)
+	}
+	expect(t, s.send("PUT", path, put(`{"announcement":{"title":"a","text":"b","x":1}}`), nil), 400, `"invalid_body"`)
+	expect(t, s.send("PUT", path, put(`{"id":"`+kept+`","song_id":"`+song+`"}`), nil), 400,
+		`"message":"Items change the kind of an id at position 1"`)
+
+	const preview = "/v1/songs/preview"
+	expect(t, s.send("POST", preview, `{"lyrics":"Final\n10","announcement":true}`, nil), 200,
+		`{"slides":[{"text":"Final\n10","label":""}]}`)
+	expect(t, s.send("POST", preview, `{"lyrics":"","announcement":true}`, nil), 400,
+		`"code":"invalid_announcement","message":"Announcement text is empty"`)
+	anonymous := s
+	anonymous.cookie = nil
+	expect(t, anonymous.send("POST", preview, `{"lyrics":"a","announcement":true}`, nil), 401, `"unauthorized"`)
+	expect(t, anonymous.send("PUT", path, put(`{`+words+`}`), nil), 401, `"unauthorized"`)
+
+	// Nothing was saved. A full order at the limits fits the body, even with
+	// every byte escaped, and a longer body is refused.
+	expect(t, s.send("GET", path, "", nil), 200, `"version":2,`)
+	escaped := func(n int) string { return strings.Repeat(`\u0061`, n) }
+	text := strings.Repeat(escaped(199)+`\n`, 9) + escaped(200)
+	item := `{"id":"","announcement":{"title":"` + escaped(library.MaxTitleLen) + `","text":"` + text + `"}}`
+	many := strings.TrimSuffix(strings.Repeat(item+",", worship.MaxItems), ",")
+	expect(t, s.send("PUT", path, put(many), nil), 200, `"version":3`)
+	expect(t, s.send("PUT", path, put(many+strings.Repeat(" ", maxServiceBody)), nil), 413, `"body_too_large"`)
 }

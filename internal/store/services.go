@@ -51,7 +51,8 @@ type rowsQuerier interface {
 // that they agree without a transaction. where is fixed text.
 func readService(ctx context.Context, q rowsQuerier, where string, args ...any) (worship.Service, error) {
 	rows, err := q.QueryContext(ctx, `SELECT s.id, s.title, s.date, s.version, s.updated_at, c.one IS NOT NULL,
-		i.id, i.kind, i.song_id, i.reference, so.title, so.lyrics
+		i.id, i.kind, i.song_id, i.reference, i.title, i.text,
+		so.title, so.lyrics
 		FROM services s
 		LEFT JOIN current_service c ON c.service_id = s.id
 		LEFT JOIN service_items i ON i.service_id = s.id
@@ -65,16 +66,19 @@ func readService(ctx context.Context, q rowsQuerier, where string, args ...any) 
 	found := false
 	for rows.Next() {
 		var updated int64
-		var id, kind, songID, reference, title, lyrics sql.NullString
+		var id, kind, songID, reference, own, text, title, lyrics sql.NullString
 		if err := rows.Scan(&service.ID, &service.Title, &service.Date, &service.Version, &updated, &service.Current,
-			&id, &kind, &songID, &reference, &title, &lyrics); err != nil {
+			&id, &kind, &songID, &reference, &own, &text, &title, &lyrics); err != nil {
 			return worship.Service{}, fmt.Errorf("reading service: %w", err)
 		}
 		service.UpdatedAt, found = time.Unix(0, updated).UTC(), true
 		if id.Valid {
+			if own.Valid {
+				title = own
+			}
 			service.Items = append(service.Items, worship.Item{
 				ID: id.String, Kind: kind.String, SongID: songID.String, Reference: reference.String,
-				Title: title.String, Lyrics: lyrics.String,
+				Text: text.String, Title: title.String, Lyrics: lyrics.String,
 			})
 		}
 	}
@@ -119,9 +123,9 @@ func (s *Store) UpdateService(ctx context.Context, service worship.Service, item
 }
 
 func replaceItems(ctx context.Context, tx *sql.Tx, current worship.Service, items []worship.Change) error {
-	had := map[string]bool{}
+	had := map[string]string{} // id to kind
 	for _, item := range current.Items {
-		had[item.ID] = true
+		had[item.ID] = item.Kind
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM service_items WHERE service_id = ?", current.ID); err != nil {
 		return fmt.Errorf("removing items: %w", err)
@@ -130,12 +134,26 @@ func replaceItems(ctx context.Context, tx *sql.Tx, current worship.Service, item
 		refused := func(reason string) error {
 			return &library.InputError{Field: "items", Reason: fmt.Sprintf("%s at position %d", reason, i+1)}
 		}
-		if !item.New && !had[item.ID] {
-			return refused("have an unknown id")
+		if !item.New {
+			// A screen knows an item by its id: it must stay the same sort of thing.
+			switch had[item.ID] {
+			case item.Kind:
+			case "":
+				return refused("have an unknown id")
+			default:
+				return refused("change the kind of an id")
+			}
 		}
 		if item.Kind == worship.KindBible {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO service_items (service_id, id, position, kind, reference)
 				VALUES (?, ?, ?, ?, ?)`, current.ID, item.ID, i, item.Kind, item.Reference); err != nil {
+				return fmt.Errorf("saving item: %w", err)
+			}
+			continue
+		}
+		if item.Kind == worship.KindAnnouncement {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO service_items (service_id, id, position, kind, title, text)
+				VALUES (?, ?, ?, ?, ?, ?)`, current.ID, item.ID, i, item.Kind, item.Title, item.Text); err != nil {
 				return fmt.Errorf("saving item: %w", err)
 			}
 			continue

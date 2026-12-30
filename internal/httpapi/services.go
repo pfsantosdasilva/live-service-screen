@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	// Room for a title and MaxItems items with every byte written as a six-byte
-	// JSON escape.
-	maxServiceBody = 32 << 10
+	// Room for a title and MaxItems announcements at their longest, with every
+	// byte written as a six-byte JSON escape (about 660 KiB).
+	maxServiceBody = 1 << 20
 
 	defaultServices = 50
 	maxServicePage  = 100
@@ -59,18 +59,23 @@ type serviceBody struct {
 }
 
 type itemBody struct {
-	ID        string `json:"id"`
-	Kind      string `json:"kind"`
-	SongID    string `json:"song_id,omitempty"`
-	Reference string `json:"reference,omitempty"`
-	Title     string `json:"title"`
-	Slides    int    `json:"slides"`
+	ID           string                `json:"id"`
+	Kind         string                `json:"kind"`
+	SongID       string                `json:"song_id,omitempty"`
+	Reference    string                `json:"reference,omitempty"`
+	Announcement *worship.Announcement `json:"announcement,omitempty"`
+	Title        string                `json:"title"`
+	Slides       int                   `json:"slides"`
 }
 
 func newServiceBody(s worship.Service) serviceBody {
 	items := make([]itemBody, 0, len(s.Items))
 	for _, i := range s.Items {
-		items = append(items, itemBody{i.ID, i.Kind, i.SongID, i.Reference, i.Title, len(i.Slides)})
+		item := itemBody{ID: i.ID, Kind: i.Kind, SongID: i.SongID, Reference: i.Reference, Title: i.Title, Slides: len(i.Slides)}
+		if i.Kind == worship.KindAnnouncement {
+			item.Announcement = &worship.Announcement{Title: i.Title, Text: i.Text}
+		}
+		items = append(items, item)
 	}
 	return serviceBody{s.ID, s.Title, s.Date, s.Version, s.UpdatedAt, s.Current, items}
 }
@@ -135,15 +140,16 @@ func (d Deps) createService(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) updateService(w http.ResponseWriter, r *http.Request) {
-	const shape = `{"version": N, "title": "...", "date": "YYYY-MM-DD", "items": [{"id": "...", "song_id": "..."}, {"reference": "..."}]}`
+	const shape = `{"version": N, "title": "...", "date": "YYYY-MM-DD", "items": [{"id": "...", "song_id": "..."}, {"reference": "..."}, {"announcement": {"title": "...", "text": "..."}}]}`
 	var body struct {
 		Version *int64  `json:"version"`
 		Title   *string `json:"title"`
 		Date    *string `json:"date"`
 		Items   *[]struct {
-			ID        string `json:"id"` // empty for a new item
-			SongID    string `json:"song_id"`
-			Reference string `json:"reference"`
+			ID           string                `json:"id"` // empty for a new item
+			SongID       string                `json:"song_id"`
+			Reference    string                `json:"reference"`
+			Announcement *worship.Announcement `json:"announcement"`
 		} `json:"items"`
 	}
 	if !readJSONUpTo(w, r, &body, shape, maxServiceBody) {
@@ -155,7 +161,7 @@ func (d Deps) updateService(w http.ResponseWriter, r *http.Request) {
 	}
 	entries := make([]worship.Entry, len(*body.Items))
 	for i, item := range *body.Items {
-		entries[i] = worship.Entry{ID: item.ID, SongID: item.SongID, Reference: item.Reference}
+		entries[i] = worship.Entry{ID: item.ID, SongID: item.SongID, Reference: item.Reference, Announcement: item.Announcement}
 	}
 	s, err := d.Services.Update(r.Context(), r.PathValue("id"), *body.Version, *body.Title, *body.Date, entries)
 	switch {

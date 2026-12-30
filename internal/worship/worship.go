@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/pfsantosdasilva/live-service-screen/internal/bible"
@@ -24,6 +25,13 @@ const (
 	KindSong = "song"
 	// KindBible is an item that shows a passage of the Bible.
 	KindBible = "bible"
+	// KindAnnouncement is an item that shows words written for this service.
+	KindAnnouncement = "announcement"
+
+	// MaxAnnouncementLen bounds the text of an announcement, in bytes.
+	MaxAnnouncementLen = 2000
+	// MaxAnnouncementSlides bounds the slides of one announcement.
+	MaxAnnouncementSlides = 20
 
 	// storeTimeout bounds a call, so that a phone is not left waiting.
 	storeTimeout = 3 * time.Second
@@ -55,7 +63,9 @@ type Item struct {
 	Kind      string
 	SongID    string // of a song
 	Reference string // of a passage, in canonical form
-	// The rest is read from the song or the Bible, not stored with the item.
+	Text      string // of an announcement
+	// Title is stored for an announcement only. It and the rest are otherwise
+	// read from the song or the Bible.
 	Title  string
 	Lyrics string
 	Slides []control.Slide
@@ -70,12 +80,19 @@ type Summary struct {
 	Current bool   `json:"current"`
 }
 
-// Entry is one item of a changed service: a song or a passage, and the id of
-// the item if the service already had it.
+// Announcement is the words of an item written for one service.
+type Announcement struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
+}
+
+// Entry is one item of a changed service: a song, a passage or an
+// announcement, and the id of the item if the service already had it.
 type Entry struct {
-	ID        string
-	SongID    string
-	Reference string // as typed
+	ID           string
+	SongID       string
+	Reference    string // as typed
+	Announcement *Announcement
 }
 
 // Change is an item to store.
@@ -84,7 +101,9 @@ type Change struct {
 	Kind      string
 	SongID    string
 	Reference string
-	New       bool // otherwise the service must already have the id
+	Title     string // of an announcement
+	Text      string // of an announcement
+	New       bool   // otherwise the service must already have the id of this kind
 }
 
 // Store keeps the services. A service it returns has its items in order, with
@@ -98,8 +117,8 @@ type Store interface {
 	CurrentService(ctx context.Context) (Service, error)
 	// UpdateService replaces the title, date and items if the version is still
 	// expected, and returns the service. Otherwise it fails with ErrStale and
-	// returns the current one. An unknown song, or an id of an item the service
-	// does not have, is a *library.InputError.
+	// returns the current one. An unknown song, an id of an item the service
+	// does not have, or one it has with another kind, is a *library.InputError.
 	UpdateService(ctx context.Context, s Service, items []Change, expected int64) (Service, error)
 	DeleteService(ctx context.Context, id string) error
 	SetCurrentService(ctx context.Context, id string) error
@@ -249,6 +268,14 @@ func withSlides(s Service) (Service, error) {
 			item.Title, item.Slides = ref.String(), slides
 			continue
 		}
+		if item.Kind == KindAnnouncement {
+			slides, err := library.TextSlides(item.Text)
+			if err != nil {
+				return Service{}, errors.New("worship: stored item " + item.ID + ": " + err.Error())
+			}
+			item.Slides = slides
+			continue
+		}
 		slides, ok := done[item.SongID]
 		if !ok {
 			var err error
@@ -303,12 +330,27 @@ func changesOf(entries []Entry) ([]Change, error) {
 
 // changeOf checks what an entry names. A passage is stored in canonical form.
 func changeOf(e Entry, position int) (Change, error) {
-	if (e.SongID == "") == (e.Reference == "") {
-		return Change{}, &library.InputError{Field: "items",
-			Reason: fmt.Sprintf("need either a song_id or a reference at position %d", position)}
+	named := 0
+	for _, has := range []bool{e.SongID != "", e.Reference != "", e.Announcement != nil} {
+		if has {
+			named++
+		}
 	}
-	if e.Reference == "" {
+	if named != 1 {
+		return Change{}, &library.InputError{Field: "items",
+			Reason: fmt.Sprintf("need one of song_id, reference or announcement at position %d", position)}
+	}
+	switch {
+	case e.SongID != "":
 		return Change{ID: e.ID, Kind: KindSong, SongID: e.SongID}, nil
+	case e.Announcement != nil:
+		a, err := checkAnnouncement(*e.Announcement)
+		var input *library.InputError
+		if errors.As(err, &input) {
+			return Change{}, &library.InputError{Field: input.Field,
+				Reason: fmt.Sprintf("%s at position %d", input.Reason, position)}
+		}
+		return Change{ID: e.ID, Kind: KindAnnouncement, Title: a.Title, Text: a.Text}, err
 	}
 	ref, _, err := bible.Passage(e.Reference)
 	if err != nil {
@@ -316,4 +358,50 @@ func changeOf(e Entry, position int) (Change, error) {
 			Reason: fmt.Sprintf("%s at position %d", bible.Reason(err), position)}
 	}
 	return Change{ID: e.ID, Kind: KindBible, Reference: ref.String()}, nil
+}
+
+// checkAnnouncement returns the announcement as it is stored.
+func checkAnnouncement(a Announcement) (Announcement, error) {
+	title, err := library.OneLine("title", a.Title)
+	var input *library.InputError
+	switch {
+	case errors.As(err, &input):
+		return Announcement{}, refusedAnnouncement("title " + input.Reason)
+	case err != nil:
+		return Announcement{}, err
+	case title == "":
+		return Announcement{}, refusedAnnouncement("title is empty")
+	}
+	text := strings.TrimSpace(library.Normalize(a.Text))
+	if _, err := AnnouncementSlides(text); err != nil {
+		return Announcement{}, err
+	}
+	return Announcement{Title: title, Text: text}, nil
+}
+
+// AnnouncementSlides divides the text of an announcement, or says why it is
+// refused with a *library.InputError.
+func AnnouncementSlides(text string) ([]control.Slide, error) {
+	// Counted as stored, so a Windows line ending is one byte.
+	text = strings.TrimSpace(library.Normalize(text))
+	if len(text) > MaxAnnouncementLen {
+		return nil, refusedAnnouncement(fmt.Sprintf("text is longer than %d bytes", MaxAnnouncementLen))
+	}
+	slides, err := library.TextSlides(text)
+	var input *library.InputError
+	switch {
+	case errors.As(err, &input):
+		return nil, refusedAnnouncement("text is refused: its words " + input.Reason)
+	case err != nil:
+		return nil, fmt.Errorf("worship: dividing an announcement: %w", err)
+	case len(slides) == 0:
+		return nil, refusedAnnouncement("text is empty")
+	case len(slides) > MaxAnnouncementSlides:
+		return nil, refusedAnnouncement(fmt.Sprintf("text makes more than %d slides", MaxAnnouncementSlides))
+	}
+	return slides, nil
+}
+
+func refusedAnnouncement(reason string) error {
+	return &library.InputError{Field: "announcement", Reason: reason}
 }
