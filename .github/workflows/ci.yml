@@ -89,6 +89,24 @@ jobs:
       - name: Back up and restore against a local S3 stand-in
         run: make backup-test
 
+  android:
+    runs-on: ubuntu-latest # has the Android SDK
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Gradle wrapper validation
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic # the open source cache
+      - name: Unit tests, lint and APKs (the release one unsigned)
+        working-directory: android
+        run: ./gradlew test lint assembleDebug assembleRelease
+
   vuln:
     runs-on: ubuntu-latest
     timeout-minutes: 10

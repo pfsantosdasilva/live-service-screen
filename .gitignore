@@ -23,3 +23,13 @@ coverage.out
 .terraform/
 *.tfstate*
 *.tfplan
+
+# Android
+android/build/
+android/*/build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.jks
+*.keystore

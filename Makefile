@@ -3,7 +3,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 GOBIN := $(shell go env GOPATH)/bin
 export PATH := $(PATH):$(GOBIN)
 
-.PHONY: help fmt fmt-fix lint test build vuln clean dev up down public password backup backup-test
+.PHONY: help fmt fmt-fix lint test build vuln clean dev up down public password backup backup-test android-test android-build
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "%-12s %s\n", $$1, $$2}'
@@ -50,6 +50,17 @@ backup-test: ## Test backup and restore against a local S3 stand-in (Docker)
 
 vuln: ## Known vulnerabilities in the module and the standard library
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+android-test android-build: export ANDROID_HOME ?= $(HOME)/Android/Sdk
+
+# Gradle needs a JDK, and the java on PATH may be only a runtime.
+android-test android-build: export JAVA_HOME ?= $(patsubst %/bin/javac,%,$(shell readlink -f "$$(command -v javac)"))
+
+android-test: ## Unit tests and lint of the Android apps
+	cd android && ./gradlew test lint
+
+android-build: ## Debug APK of the Android apps
+	cd android && ./gradlew assembleDebug
 
 clean: ## Remove build output
 	rm -rf dist coverage.out

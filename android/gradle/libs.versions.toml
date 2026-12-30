@@ -1,0 +1,13 @@
+[versions]
+agp = "9.0.1"
+junit = "4.13.2"
+json = "20250517"
+
+[libraries]
+# Tests only. On the device org.json comes with Android.
+junit = { module = "junit:junit", version.ref = "junit" }
+json = { module = "org.json:json", version.ref = "json" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
