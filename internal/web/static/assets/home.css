@@ -1,0 +1,57 @@
+:root {
+  --link: #8a3b00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --link: #ffb68a;
+  }
+}
+
+body {
+  font-size: 1.25rem;
+}
+
+h1 {
+  font-size: 1.6rem;
+  color: var(--text);
+}
+
+h2 {
+  margin-top: 2.5rem;
+  font-size: 1.3rem;
+}
+
+ol {
+  margin: 0;
+  padding-left: 2rem;
+  text-align: left;
+}
+
+li {
+  margin-bottom: 0.75rem;
+}
+
+/* The white border keeps the edge of the brown button visible on the dark page. */
+.button {
+  display: block;
+  padding: 1.1rem 1rem;
+  border: 2px solid #ffffff;
+  border-radius: 0.75rem;
+  background: #8a3b00;
+  color: #ffffff;
+  font-size: 1.4rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.browser {
+  display: inline-block;
+  padding: 0.5rem;
+  color: var(--link);
+}
+
+a:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}

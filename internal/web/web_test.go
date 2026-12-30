@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -16,7 +17,12 @@ func TestFilesKeepThePolicy(t *testing.T) {
 			if f.contentType == "" {
 				t.Errorf("%s: no content type", name)
 			}
-			if found := banned.Find(f.body); found != nil {
+			body := f.body
+			if name == "home.html" {
+				// The one link to another site: where the members' app is downloaded.
+				body = bytes.Replace(body, []byte(`href="`+downloadURL+`"`), nil, 1)
+			}
+			if found := banned.Find(body); found != nil {
 				t.Errorf("%s contains %q", name, found)
 			}
 		}

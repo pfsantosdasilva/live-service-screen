@@ -17,6 +17,10 @@ import (
 const pagePolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
 	"img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
+// downloadURL is the APK of the members' app in the latest GitHub release. It
+// is the only address on another site that any page names.
+const downloadURL = "https://github.com/pfsantosdasilva/live-service-screen/releases/latest/download/culto.apk"
+
 //go:embed static
 var static embed.FS
 
@@ -24,6 +28,7 @@ var contentTypes = map[string]string{
 	".html": "text/html; charset=utf-8",
 	".css":  "text/css; charset=utf-8",
 	".js":   "text/javascript; charset=utf-8",
+	".png":  "image/png",
 }
 
 type file struct {
@@ -32,7 +37,7 @@ type file struct {
 	etag        string
 }
 
-var pages, assets = withLogin(load("static")), load("static/assets")
+var pages, assets = withDownload(withLogin(load("static"))), load("static/assets")
 
 // withLogin puts the one login form into the pages that ask for it.
 func withLogin(files map[string]file) map[string]file {
@@ -42,6 +47,14 @@ func withLogin(files map[string]file) map[string]file {
 	}
 	for name, f := range files {
 		files[name] = newFile(name, bytes.Replace(f.body, []byte("<!--login-->\n"), form, 1))
+	}
+	return files
+}
+
+// withDownload puts the address of the app into the pages that offer it.
+func withDownload(files map[string]file) map[string]file {
+	for name, f := range files {
+		files[name] = newFile(name, bytes.ReplaceAll(f.body, []byte("<!--download-->"), []byte(downloadURL)))
 	}
 	return files
 }
@@ -87,7 +100,7 @@ func Page(name string) http.HandlerFunc {
 	}
 }
 
-// Asset serves the script or style named by the {file} part of the route.
+// Asset serves the file named by the {file} part of the route.
 func Asset(notFound http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Only a lookup by exact name: no path ever reaches a file system.

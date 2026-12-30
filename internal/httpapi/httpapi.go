@@ -90,7 +90,8 @@ func New(d Deps) http.Handler {
 			d.serviceRoutes(mux)
 		}
 	}
-	get("/{$}", web.Page("follow.html"))
+	get("/{$}", web.Page("home.html"))
+	get("/ao-vivo", web.Page("follow.html"))
 	get("/telao", web.Page("telao.html"))
 	get("/controle", web.Page("controle.html"))
 	get("/musicas", web.Page("musicas.html"))
