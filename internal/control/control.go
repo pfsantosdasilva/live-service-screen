@@ -20,6 +20,10 @@ var ErrSlideNotFound = errors.New("control: the order has no such slide")
 type Order struct {
 	Service string `json:"service"`
 	Items   []Item `json:"items"`
+
+	// For the history, not for the clients.
+	Title string `json:"-"`
+	Date  string `json:"-"`
 }
 
 // Item is one part of the order, such as a song.
@@ -27,6 +31,11 @@ type Item struct {
 	ID     string  `json:"id"`
 	Title  string  `json:"title"`
 	Slides []Slide `json:"slides"`
+
+	// For the history, not for the clients.
+	Kind      string `json:"-"`
+	SongID    string `json:"-"`
+	Reference string `json:"-"`
 }
 
 // Slide is what one screen shows.
@@ -46,17 +55,38 @@ type Hub interface {
 	SetIf(ctx context.Context, expected int64, s live.State) (live.State, error)
 }
 
+// Shown is an item that a move put on the screens.
+type Shown struct {
+	Service      string
+	ServiceTitle string
+	ServiceDate  string
+	Item         Item
+	At           time.Time
+}
+
+// History takes what is shown. Record must not block.
+type History interface {
+	Record(s Shown)
+}
+
 // Controller changes the screens for people who may disagree about what is on
 // them: every change names the version its author saw. If that is no longer the
 // current one, it fails with live.ErrStale and returns the current state.
 type Controller struct {
-	hub    Hub
-	orders Orders
+	hub     Hub
+	orders  Orders
+	history History // may be nil
 }
 
 // New returns a Controller.
 func New(hub Hub, orders Orders) *Controller {
 	return &Controller{hub: hub, orders: orders}
+}
+
+// WithHistory makes every move and jump tell h, and returns c.
+func (c *Controller) WithHistory(h History) *Controller {
+	c.history = h
+	return c
 }
 
 // View returns the state on the screens and the order to move through.
@@ -79,22 +109,14 @@ func (c *Controller) Previous(ctx context.Context, version int64) (live.State, e
 }
 
 func (c *Controller) step(ctx context.Context, version int64, forward bool) (live.State, error) {
-	return c.change(ctx, version, func(current live.State) (live.State, error) {
-		o, err := c.orders.Current(ctx)
-		if err != nil {
-			return current, fmt.Errorf("control: reading the order: %w", err)
-		}
+	return c.move(ctx, version, func(o Order, current live.State) (live.State, error) {
 		return neighbour(o, current, forward), nil
 	})
 }
 
 // GoTo shows one slide of one item, counted from zero.
 func (c *Controller) GoTo(ctx context.Context, version int64, item string, slide int) (live.State, error) {
-	return c.change(ctx, version, func(current live.State) (live.State, error) {
-		o, err := c.orders.Current(ctx)
-		if err != nil {
-			return current, fmt.Errorf("control: reading the order: %w", err)
-		}
+	return c.move(ctx, version, func(o Order, current live.State) (live.State, error) {
 		for _, s := range o.states() {
 			if s.Item == item && s.Slide == slide {
 				return s, nil
@@ -102,6 +124,34 @@ func (c *Controller) GoTo(ctx context.Context, version int64, item string, slide
 		}
 		return current, ErrSlideNotFound
 	})
+}
+
+// move changes to the slide that pick takes from the order, and records its
+// item if the screens did change.
+func (c *Controller) move(ctx context.Context, version int64,
+	pick func(Order, live.State) (live.State, error),
+) (live.State, error) {
+	var o Order
+	state, err := c.change(ctx, version, func(current live.State) (live.State, error) {
+		var err error
+		if o, err = c.orders.Current(ctx); err != nil {
+			return current, fmt.Errorf("control: reading the order: %w", err)
+		}
+		return pick(o, current)
+	})
+	if err != nil || state.Version == version || c.history == nil {
+		return state, err
+	}
+	for _, item := range o.Items {
+		if item.ID == state.Item {
+			c.history.Record(Shown{
+				Service: o.Service, ServiceTitle: o.Title, ServiceDate: o.Date,
+				Item: item, At: time.Now().UTC(),
+			})
+			break
+		}
+	}
+	return state, nil
 }
 
 // Blank hides or shows the current slide.

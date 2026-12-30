@@ -20,6 +20,7 @@ import (
 	"github.com/pfsantosdasilva/live-service-screen/internal/auth"
 	"github.com/pfsantosdasilva/live-service-screen/internal/config"
 	"github.com/pfsantosdasilva/live-service-screen/internal/control"
+	"github.com/pfsantosdasilva/live-service-screen/internal/history"
 	"github.com/pfsantosdasilva/live-service-screen/internal/httpapi"
 	"github.com/pfsantosdasilva/live-service-screen/internal/kvclient"
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
@@ -34,6 +35,8 @@ const (
 	// Shorter than the 10 s Docker waits before killing a container.
 	shutdownTimeout    = 8 * time.Second
 	healthcheckTimeout = 2 * time.Second
+	// What is left of the 10 s, to write the queued history.
+	historyTimeout = time.Second
 )
 
 // What the program does, chosen by at most one flag.
@@ -213,6 +216,14 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		kv.Close()
 	}()
 
+	// Deferred after the database, so it writes before that closes.
+	shown := history.New(ctx, db, log)
+	defer func() {
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), historyTimeout)
+		defer cancel()
+		err = errors.Join(err, shown.Close(closeCtx))
+	}()
+
 	services := worship.New(db)
 	h := httpapi.New(httpapi.Deps{
 		Logger:  log,
@@ -224,9 +235,10 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		InsecureCookie:      !cfg.CookieSecure,
 		TrustCFConnectingIP: cfg.TrustCFConnectingIP,
 
-		Control:  control.New(hub, services.Orders()),
+		Control:  control.New(hub, services.Orders()).WithHistory(shown),
 		Songs:    library.New(db),
 		Services: services,
+		History:  shown,
 	})
 	return serve(ctx, newServer(h, log), ln, shutdownTimeout)
 }

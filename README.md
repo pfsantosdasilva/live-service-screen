@@ -111,6 +111,7 @@ verses and announcements, put them in order and choose it for the control page.
 | `GET /v1/services/{id}` | none; returns the service and its items |
 | `PUT /v1/services/{id}` | `{"version": N, "title": "...", "date": "...", "items": [{"id": "...", "song_id": "..."}, {"reference": "João 3:16"}, {"announcement": {"title": "...", "text": "..."}}]}` |
 | `DELETE /v1/services/{id}` | none |
+| `POST /v1/services/{id}/copy` | `{"title": "...", "date": "YYYY-MM-DD"}`; a new service with the same items, not chosen |
 | `PUT /v1/services/current` | `{"id": "..."}`; chooses the service the control page runs |
 | `POST /v1/bible/preview` | `{"reference": "Sl 23"}`; returns the canonical reference and its slides without saving |
 
@@ -132,6 +133,24 @@ A reference is written as in Portuguese: `João 3:16`, `jo 3.16`, `1 Co 13:4-7`,
 chapter or a range inside one chapter. It is stored in canonical form, and its text, from the [Bíblia Livre](#bible-text)
 in the binary, is read when shown: one slide per verse, a long verse in parts, at most 100 slides. A refused reference
 answers 400 `invalid_reference` with the reason.
+
+A copy has its own item ids, so changing it leaves the old service as it was. The page `/cultos` offers it as
+"Repetir este culto".
+
+## History
+
+When a move or a jump puts an item on the screens, the server notes it, once per item of a service and per day in
+America/Sao_Paulo. The page `/historico` lists it by day.
+
+| Route | Body |
+| --- | --- |
+| `GET /v1/history?limit=&offset=` | none; newest day first, one entry per day and service, each with its items in the order shown |
+
+Kept: the day, the service's id, title and date, the item's kind and title, the song id or Bible reference, and when it
+was first shown (UTC). Lyrics and announcement texts are not kept. The words are copies, so they stay after the service
+or the song is deleted. Entries older than 2 years are removed when a new one is written. They are part of the database
+backup. Writing happens after the answer to the move: if the database fails, the move still works and the entry is
+logged as lost.
 
 ## Android apps
 

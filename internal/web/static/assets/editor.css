@@ -3,7 +3,7 @@ body { padding-bottom: 2rem; }
 
 a { color: var(--accent); }
 
-nav { display: flex; gap: 0.6rem; margin-top: 0.5rem; }
+nav { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.5rem; }
 
 nav a {
   display: flex;

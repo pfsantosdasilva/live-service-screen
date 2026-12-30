@@ -31,6 +31,8 @@ func TestPages(t *testing.T) {
 		{"/controle", html, true},
 		{"/musicas", html, true},
 		{"/cultos", html, true},
+		{"/historico", html, true},
+		{"/assets/historico.js", js, false},
 		{"/assets/icon.png", "image/png", false},
 		{"/assets/home.css", css, false},
 		{"/assets/app.js", js, false},
@@ -65,7 +67,7 @@ func TestPages(t *testing.T) {
 	}
 
 	for _, path := range []string{
-		"/nope", "/index.html", "/ao-vivo/", "/home.html", "/favicon.ico", "/telao/", "/follow.html", "/controle/", "/controle.html", "/musicas/", "/cultos/",
+		"/nope", "/index.html", "/ao-vivo/", "/home.html", "/favicon.ico", "/telao/", "/follow.html", "/controle/", "/controle.html", "/musicas/", "/cultos/", "/historico/",
 		"/login.html", "/assets/", "/assets/nope.js",
 		"/assets/..%2ftelao.html", "/assets/%2e%2e%2fweb.go", "/assets/a/b",
 	} {
@@ -89,12 +91,12 @@ func TestPages(t *testing.T) {
 	if follow := do(http.MethodGet, "/ao-vivo", "").Body.String(); !strings.Contains(follow, "Aguardando o início do culto") {
 		t.Errorf("/ao-vivo: %s", follow)
 	}
-	for _, path := range []string{"/", "/ao-vivo", "/telao", "/controle", "/musicas", "/cultos"} {
+	for _, path := range []string{"/", "/ao-vivo", "/telao", "/controle", "/musicas", "/cultos", "/historico"} {
 		if body := do(http.MethodGet, path, "").Body.String(); !strings.Contains(body, `<link rel="icon" type="image/png" href="/assets/icon.png">`) {
 			t.Errorf("%s: no favicon", path)
 		}
 	}
-	for _, path := range []string{"/controle", "/musicas", "/cultos"} {
+	for _, path := range []string{"/controle", "/musicas", "/cultos", "/historico"} {
 		if body := do(http.MethodGet, path, "").Body.String(); strings.Count(body, `id="login-form"`) != 1 {
 			t.Errorf("%s: no login form", path)
 		}

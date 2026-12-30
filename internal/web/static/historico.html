@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Histórico — IDPB Padre Paraíso</title>
+<link rel="icon" type="image/png" href="/assets/icon.png">
+<link rel="stylesheet" href="/assets/controle.css">
+<link rel="stylesheet" href="/assets/editor.css">
+<script src="/assets/app.js" defer></script>
+<script src="/assets/historico.js" defer></script>
+</head>
+<body>
+<!--login-->
+
+<div id="view" hidden>
+<header>
+<h1>Histórico</h1>
+<button id="logout" type="button">Sair</button>
+</header>
+<nav aria-label="Páginas"><a href="/controle">Controle</a> <a href="/musicas">Músicas</a> <a href="/cultos">Cultos</a> <a href="/historico" aria-current="page">Histórico</a></nav>
+
+<section aria-label="O que foi mostrado">
+<p class="hint">O que passou no telão em cada dia.</p>
+<p id="list-message" class="message" role="status"></p>
+<ul id="list"></ul>
+<button id="more" type="button" class="row" hidden>Carregar mais</button>
+</section>
+</div>
+<noscript><p>Ative o JavaScript para ver o histórico.</p></noscript>
+</body>
+</html>

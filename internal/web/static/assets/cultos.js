@@ -66,12 +66,22 @@
 
   const brazilian = (day) => day.split("-").reverse().join("/");
 
-  // The coming Sunday, today if it is one, by the clock of this device.
+  // A day as a date field holds it, by the clock of this device.
+  function isoDay(day) {
+    const two = (n) => String(n).padStart(2, "0");
+    return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+  }
+
+  // The coming Sunday, today if it is one.
   function nextSunday() {
     const day = new Date();
     day.setDate(day.getDate() + ((7 - day.getDay()) % 7));
-    const two = (n) => String(n).padStart(2, "0");
-    return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+    return isoDay(day);
+  }
+
+  function showCopy(open) {
+    byId("copy-form").hidden = !open;
+    byId("repeat").setAttribute("aria-expanded", String(open));
   }
 
   const reload = app.pager({
@@ -313,6 +323,7 @@
 
   function close() {
     fillNotice(null);
+    showCopy(false);
     service = null;
     edit.hidden = true;
     browse.hidden = false;
@@ -322,6 +333,7 @@
     search.value = "";
     clearVerse();
     fillNotice(null);
+    showCopy(false);
     show(saved);
     findSongs();
     window.scrollTo(0, 0);
@@ -417,6 +429,31 @@
     } else {
       message.textContent = problem(answer);
     }
+  });
+  byId("repeat").addEventListener("click", () => {
+    byId("copy-title").value = JSON.parse(service.saved).title;
+    byId("copy-date").value = isoDay(new Date());
+    showCopy(true);
+    byId("copy-title").focus();
+  });
+  byId("copy-cancel").addEventListener("click", () => showCopy(false));
+  byId("copy-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    // The copy is of what is saved.
+    if (!discard()) return;
+    const answer = await send("POST", `/v1/services/${service.id}/copy`, {
+      title: byId("copy-title").value,
+      date: byId("copy-date").value,
+    });
+    if (!answer) return;
+    if (answer.status !== 201) {
+      message.textContent = problem(answer);
+      return;
+    }
+    reload();
+    enter(answer.data);
+    message.textContent = "Cópia criada. Agora você está editando o culto novo.";
+    message.scrollIntoView({ block: "center" });
   });
   byId("close").addEventListener("click", () => {
     if (!discard()) return;

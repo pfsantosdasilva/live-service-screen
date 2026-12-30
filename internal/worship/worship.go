@@ -121,6 +121,9 @@ type Store interface {
 	// does not have, or one it has with another kind, is a *library.InputError.
 	UpdateService(ctx context.Context, s Service, items []Change, expected int64) (Service, error)
 	DeleteService(ctx context.Context, id string) error
+	// CopyService stores s with the items of the service from under new ids,
+	// and returns it. It fails with ErrNotFound or ErrFull.
+	CopyService(ctx context.Context, from string, s Service, limit int) (Service, error)
 	SetCurrentService(ctx context.Context, id string) error
 	// ListServices returns the newest dates first.
 	ListServices(ctx context.Context, limit, offset int) ([]Summary, error)
@@ -191,6 +194,22 @@ func (p *Planner) Update(ctx context.Context, id string, version int64, title, d
 	return withSlides(saved)
 }
 
+// Copy saves a new service with the items of another one.
+func (p *Planner) Copy(ctx context.Context, from, title, date string) (Service, error) {
+	s, err := check(title, date)
+	if err != nil {
+		return Service{}, err
+	}
+	s.ID, s.Version, s.UpdatedAt = rand.Text(), 1, time.Now().UTC()
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
+	saved, err := p.store.CopyService(ctx, from, s, MaxServices)
+	if err != nil {
+		return Service{}, fmt.Errorf("worship: copying a service: %w", err)
+	}
+	return withSlides(saved)
+}
+
 // Delete removes a service. If it was the current one, none is.
 func (p *Planner) Delete(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
@@ -247,9 +266,10 @@ func (o orders) Current(ctx context.Context) (control.Order, error) {
 	if s, err = withSlides(s); err != nil {
 		return control.Order{}, err
 	}
-	order := control.Order{Service: s.ID, Items: make([]control.Item, 0, len(s.Items))}
+	order := control.Order{Service: s.ID, Title: s.Title, Date: s.Date, Items: make([]control.Item, 0, len(s.Items))}
 	for _, item := range s.Items {
-		order.Items = append(order.Items, control.Item{ID: item.ID, Title: item.Title, Slides: item.Slides})
+		order.Items = append(order.Items, control.Item{ID: item.ID, Title: item.Title, Slides: item.Slides,
+			Kind: item.Kind, SongID: item.SongID, Reference: item.Reference})
 	}
 	return order, nil
 }
