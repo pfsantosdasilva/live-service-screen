@@ -5,6 +5,8 @@
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorSecondary">@color/muted</item>
         <item name="android:colorAccent">@color/accent</item>
+        <!-- Dialogs, where the default grey is too close to gold. -->
+        <item name="android:colorBackgroundFloating">@color/surface</item>
         <item name="android:statusBarColor">@color/background</item>
         <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
     </style>

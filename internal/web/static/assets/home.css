@@ -1,10 +1,16 @@
 :root {
-  --link: #8a3b00;
+  --gold: #d5a420;
+  --on-gold: #14100a;
+  /* Gold alone has too little contrast on the light background. */
+  --gold-edge: #94380f;
+  /* The emblem is gold, so on the light page it needs a dark ground. */
+  --emblem-tile: #040507;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --link: #ffb68a;
+    --gold-edge: #d5a420;
+    --emblem-tile: transparent;
   }
 }
 
@@ -12,13 +18,23 @@ body {
   font-size: 1.25rem;
 }
 
+.emblem {
+  display: block;
+  margin: 0.5rem auto 0;
+  padding: 1rem 1.25rem;
+  border-radius: 1.5rem;
+  background: var(--emblem-tile);
+}
+
 h1 {
+  margin-bottom: 0.25rem;
   font-size: 1.6rem;
   color: var(--text);
 }
 
 h2 {
   margin-top: 2.5rem;
+  color: var(--accent);
   font-size: 1.3rem;
 }
 
@@ -32,14 +48,13 @@ li {
   margin-bottom: 0.75rem;
 }
 
-/* The white border keeps the edge of the brown button visible on the dark page. */
 .button {
   display: block;
-  padding: 1.1rem 1rem;
-  border: 2px solid #ffffff;
+  padding: 1rem;
+  border: 2px solid var(--gold-edge);
   border-radius: 0.75rem;
-  background: #8a3b00;
-  color: #ffffff;
+  background: var(--gold);
+  color: var(--on-gold);
   font-size: 1.4rem;
   font-weight: 700;
   text-decoration: none;
@@ -48,10 +63,10 @@ li {
 .browser {
   display: inline-block;
   padding: 0.5rem;
-  color: var(--link);
+  color: var(--accent);
 }
 
 a:focus-visible {
-  outline: 3px solid var(--link);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }

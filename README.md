@@ -198,4 +198,5 @@ go run ./internal/bible/gen <directory>
 
 ## License
 
-[MIT](LICENSE), except the Bible text (see above).
+[MIT](LICENSE), except the Bible text (see above) and the church's logo, which belongs to its owner (see
+[NOTICE](NOTICE)).
