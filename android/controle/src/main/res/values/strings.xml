@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pt-BR">
+    <string name="app_name">Controle</string>
+    <string name="header">IDPB Padre Paraíso</string>
+
+    <string name="account">Conta</string>
+    <string name="leader">Líder</string>
+    <string name="reserve">Reserva</string>
+    <string name="password">Senha</string>
+    <string name="show_password">Mostrar senha</string>
+    <string name="hide_password">Ocultar senha</string>
+    <string name="enter">Entrar</string>
+    <string name="entering">Entrando…</string>
+    <string name="wrong_login">Conta ou senha incorreta.</string>
+    <plurals name="too_many_attempts">
+        <item quantity="one">Muitas tentativas. Aguarde %d minuto e tente de novo.</item>
+        <item quantity="other">Muitas tentativas. Aguarde %d minutos e tente de novo.</item>
+    </plurals>
+    <string name="server_busy">O servidor está ocupado. Tente de novo.</string>
+    <string name="login_failed">Não foi possível entrar. Tente de novo.</string>
+    <string name="session_ended">Sua sessão terminou. Entre de novo.</string>
+
+    <string name="logout">Sair</string>
+    <string name="logout_question">Sair da conta?</string>
+    <string name="cancel">Cancelar</string>
+
+    <string name="title_idle">Controle do telão</string>
+    <string name="title_outside">Fora da programação</string>
+    <string name="title_at">%1$s · %2$d de %3$d</string>
+    <string name="reconnecting">Reconectando…</string>
+    <string name="on_screen">Na tela agora</string>
+    <string name="blanked">Tela apagada</string>
+    <string name="nothing_yet">Nada na tela ainda</string>
+    <string name="coming_next">A seguir</string>
+    <string name="loading">Carregando…</string>
+    <string name="no_next">—</string>
+    <string name="end_of_order">Fim da programação</string>
+    <string name="order">Programação</string>
+    <string name="no_service">Nenhum culto escolhido.</string>
+    <string name="no_songs">Este culto não tem músicas.</string>
+    <string name="empty_hint">As músicas e os cultos são preparados no navegador, em %s</string>
+    <string name="open_browser">Abrir no navegador</string>
+
+    <string name="previous">Anterior</string>
+    <string name="blank_screen">Apagar tela</string>
+    <string name="show_screen">Mostrar tela</string>
+    <string name="next">Próximo</string>
+
+    <string name="offline">Sem conexão com o servidor. Tente de novo.</string>
+    <string name="conflict">A tela mudou em outro aparelho. Confira e toque de novo.</string>
+    <string name="order_changed">A programação mudou. Confira e toque de novo.</string>
+</resources>
