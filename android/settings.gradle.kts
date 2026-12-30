@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "idpb-android"
-include(":core", ":culto")
+include(":core", ":culto", ":controle")

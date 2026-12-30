@@ -117,23 +117,27 @@ current one. Items point to the songs, so a corrected lyric is seen at once, and
 
 ## Android apps
 
-Two native Kotlin apps in [android/](android): **Culto**, where church members follow the slides (ready), and
-Controle, for the leader (to come). Both share the module `core`.
+Two native Kotlin apps in [android/](android). The module `core` holds what they share.
+
+- **Culto:** church members follow the slides.
+- **Controle:** the pastor or worship leader logs in and moves the slides: next, previous, blank the screen, or tap any
+  slide of the order. Songs and services are still prepared in the browser. It is not offered for download on the site.
+  The code is public: the login, not the app, is what protects the screens.
 
 With a JDK (17 or newer, CI uses 21; `javac` is needed, a Java runtime alone is not enough) and the Android SDK
 (`~/Android/Sdk`, or set `ANDROID_HOME`):
 
 ```sh
 make android-test    # unit tests and lint
-make android-build   # android/culto/build/outputs/apk/debug/culto-debug.apk
+make android-build   # android/<app>/build/outputs/apk/debug/<app>-debug.apk
 ```
 
-The debug app follows `http://127.0.0.1:8086`; on a USB phone, run `adb reverse tcp:8086 tcp:8086` first. The release
-app follows `https://idpbpp-culto.paulofsantos.com`.
+The debug apps use `http://127.0.0.1:8086`; on a USB phone, run `adb reverse tcp:8086 tcp:8086` first. The release
+apps use `https://idpbpp-culto.paulofsantos.com`.
 
-With `JAVA_HOME` and `ANDROID_HOME` set, `cd android && ./gradlew assembleRelease` signs the APK when `IDPB_KEYSTORE`
+With `JAVA_HOME` and `ANDROID_HOME` set, `cd android && ./gradlew assembleRelease` signs the APKs when `IDPB_KEYSTORE`
 (path to a keystore outside the repository), `IDPB_KEYSTORE_PASSWORD`, `IDPB_KEY_ALIAS` and `IDPB_KEY_PASSWORD` are set
-as environment variables or Gradle properties. Without them the APK is unsigned.
+as environment variables or Gradle properties. Without them they are unsigned.
 
 Settings are listed in [.env.example](.env.example). To run it on a server, see [docs/deploy.md](docs/deploy.md).
 
