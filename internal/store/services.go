@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -17,20 +18,56 @@ var _ worship.Store = (*Store)(nil)
 // limit of them.
 func (s *Store) CreateService(ctx context.Context, service worship.Service, limit int) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		// The transaction holds the write lock, so the count stays true.
-		var n int
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM services").Scan(&n); err != nil {
-			return fmt.Errorf("counting services: %w", err)
-		}
-		if n >= limit {
-			return worship.ErrFull
-		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO services (id, title, date, version, updated_at) VALUES (?, ?, ?, ?, ?)",
-			service.ID, service.Title, service.Date, service.Version, service.UpdatedAt.UnixNano()); err != nil {
-			return fmt.Errorf("saving service: %w", err)
-		}
-		return nil
+		return insertService(ctx, tx, service, limit)
 	})
+}
+
+func insertService(ctx context.Context, tx *sql.Tx, service worship.Service, limit int) error {
+	// The transaction holds the write lock, so the count stays true.
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM services").Scan(&n); err != nil {
+		return fmt.Errorf("counting services: %w", err)
+	}
+	if n >= limit {
+		return worship.ErrFull
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO services (id, title, date, version, updated_at) VALUES (?, ?, ?, ?, ?)",
+		service.ID, service.Title, service.Date, service.Version, service.UpdatedAt.UnixNano()); err != nil {
+		return fmt.Errorf("saving service: %w", err)
+	}
+	return nil
+}
+
+// CopyService stores a new service with the items of another one, under new ids.
+func (s *Store) CopyService(ctx context.Context, from string, service worship.Service, limit int,
+) (worship.Service, error) {
+	var result worship.Service
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		source, err := readService(ctx, tx, "s.id = ?", from)
+		if err != nil {
+			return err
+		}
+		if err := insertService(ctx, tx, service, limit); err != nil {
+			return err
+		}
+		items := make([]worship.Change, len(source.Items))
+		for i, item := range source.Items {
+			// Title and Text are stored for an announcement only.
+			items[i] = worship.Change{
+				ID: rand.Text(), New: true, Kind: item.Kind, SongID: item.SongID,
+				Reference: item.Reference, Title: item.Title, Text: item.Text,
+			}
+		}
+		if err := replaceItems(ctx, tx, worship.Service{ID: service.ID}, items); err != nil {
+			return err
+		}
+		result, err = readService(ctx, tx, "s.id = ?", service.ID)
+		return err
+	})
+	if err != nil {
+		return worship.Service{}, err
+	}
+	return result, nil
 }
 
 // ServiceByID returns one service, or worship.ErrNotFound.

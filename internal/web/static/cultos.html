@@ -19,7 +19,7 @@
 <h1>Cultos</h1>
 <button id="logout" type="button">Sair</button>
 </header>
-<nav aria-label="Páginas"><a href="/controle">Controle</a> <a href="/musicas">Músicas</a> <a href="/cultos" aria-current="page">Cultos</a></nav>
+<nav aria-label="Páginas"><a href="/controle">Controle</a> <a href="/musicas">Músicas</a> <a href="/cultos" aria-current="page">Cultos</a> <a href="/historico">Histórico</a></nav>
 
 <section id="browse" aria-label="Lista de cultos">
 <form id="create" method="post">
@@ -86,9 +86,22 @@
 <div class="actions">
 <button id="save" type="button" class="primary">Salvar</button>
 <button id="use" type="button">Usar este culto</button>
+<button id="repeat" type="button" aria-controls="copy-form" aria-expanded="false">Repetir este culto</button>
 <button id="close" type="button">Voltar à lista</button>
 <button id="remove" type="button">Excluir</button>
 </div>
+<form id="copy-form" method="post" hidden>
+<h2>Repetir este culto</h2>
+<p class="hint">Cria um culto novo com os mesmos itens. Este não muda.</p>
+<label for="copy-title">Título do novo culto</label>
+<input id="copy-title" maxlength="200" required autocomplete="off">
+<label for="copy-date">Data do novo culto</label>
+<input id="copy-date" type="date" required>
+<div class="actions">
+<button type="submit" class="primary">Criar cópia</button>
+<button id="copy-cancel" type="button">Cancelar</button>
+</div>
+</form>
 </fieldset>
 </section>
 </div>

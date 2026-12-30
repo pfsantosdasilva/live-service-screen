@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pfsantosdasilva/live-service-screen/internal/control"
+	"github.com/pfsantosdasilva/live-service-screen/internal/history"
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
 	"github.com/pfsantosdasilva/live-service-screen/internal/web"
 	"github.com/pfsantosdasilva/live-service-screen/internal/worship"
@@ -49,6 +50,9 @@ type Deps struct {
 
 	// Services serves /v1/services; without it or Auth there is no such route.
 	Services *worship.Planner
+
+	// History serves /v1/history; without it or Auth there is no such route.
+	History *history.Recorder
 }
 
 // New returns the handler for the whole server.
@@ -89,6 +93,9 @@ func New(d Deps) http.Handler {
 		if d.Services != nil {
 			d.serviceRoutes(mux)
 		}
+		if d.History != nil {
+			d.historyRoutes(mux)
+		}
 	}
 	get("/{$}", web.Page("home.html"))
 	get("/ao-vivo", web.Page("follow.html"))
@@ -96,6 +103,7 @@ func New(d Deps) http.Handler {
 	get("/controle", web.Page("controle.html"))
 	get("/musicas", web.Page("musicas.html"))
 	get("/cultos", web.Page("cultos.html"))
+	get("/historico", web.Page("historico.html"))
 	get("/assets/{file}", web.Asset(notFound))
 	mux.HandleFunc("/", notFound)
 	return wrap(d.Logger, mux)

@@ -39,6 +39,8 @@ func (d Deps) serviceRoutes(mux *http.ServeMux) {
 	change("PUT /v1/services/{id}", d.updateService)
 	change("DELETE /v1/services/{id}", d.deleteService)
 	refuse("/v1/services/{id}", "GET, HEAD, PUT, DELETE")
+	change("POST /v1/services/{id}/copy", d.copyService)
+	refuse("/v1/services/{id}/copy", "POST")
 	change("POST /v1/bible/preview", d.previewPassage)
 	refuse("/v1/bible/preview", "POST")
 	change("PUT /v1/services/current", d.chooseService)
@@ -80,21 +82,30 @@ func newServiceBody(s worship.Service) serviceBody {
 	return serviceBody{s.ID, s.Title, s.Date, s.Version, s.UpdatedAt, s.Current, items}
 }
 
-func (d Deps) listServices(w http.ResponseWriter, r *http.Request) {
+// page reads limit and offset of a list, or answers and returns false.
+func page(w http.ResponseWriter, r *http.Request) (limit, offset int, ok bool) {
 	q := r.URL.Query()
-	limit, offset := defaultServices, 0
+	limit = defaultServices
 	var err error
 	if v := q.Get("limit"); v != "" {
 		if limit, err = strconv.Atoi(v); err != nil || limit < 1 || limit > maxServicePage {
 			writeError(w, http.StatusBadRequest, "invalid_limit", "limit must be a number from 1 to 100")
-			return
+			return 0, 0, false
 		}
 	}
 	if v := q.Get("offset"); v != "" {
 		if offset, err = strconv.Atoi(v); err != nil || offset < 0 {
 			writeError(w, http.StatusBadRequest, "invalid_offset", "offset must be a number, zero or more")
-			return
+			return 0, 0, false
 		}
+	}
+	return limit, offset, true
+}
+
+func (d Deps) listServices(w http.ResponseWriter, r *http.Request) {
+	limit, offset, ok := page(w, r)
+	if !ok {
+		return
 	}
 	list, more, err := d.Services.List(r.Context(), limit, offset)
 	if err != nil {
@@ -135,6 +146,29 @@ func (d Deps) createService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.logService(r, "created", s.ID)
+	w.Header().Set("Location", "/v1/services/"+s.ID)
+	writeJSON(w, http.StatusCreated, newServiceBody(s))
+}
+
+func (d Deps) copyService(w http.ResponseWriter, r *http.Request) {
+	const shape = `{"title": "...", "date": "YYYY-MM-DD"}`
+	var body struct {
+		Title *string `json:"title"`
+		Date  *string `json:"date"`
+	}
+	if !readJSON(w, r, &body, shape) {
+		return
+	}
+	if body.Title == nil || body.Date == nil {
+		writeInvalidBody(w, shape)
+		return
+	}
+	s, err := d.Services.Copy(r.Context(), r.PathValue("id"), *body.Title, *body.Date)
+	if err != nil {
+		d.serviceError(w, r, "copying a service", err)
+		return
+	}
+	d.logService(r, "copied", s.ID)
 	w.Header().Set("Location", "/v1/services/"+s.ID)
 	writeJSON(w, http.StatusCreated, newServiceBody(s))
 }
