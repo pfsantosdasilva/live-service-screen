@@ -11,16 +11,34 @@
   const search = byId("search");
   const message = byId("message");
   const conflict = byId("conflict");
+  const verse = byId("verse");
+  const versePreview = byId("verse-preview");
+  const verseMessage = byId("verse-message");
   const newTitle = byId("new-title");
   const newDate = byId("new-date");
   const maxItems = 50;
+  // What the server says is wrong with a passage, and how to say it here.
+  const verseProblems = [
+    ["unknown book", "Não conheço esse livro. Confira o nome."],
+    ["chapter the book does not have", "Esse livro não tem esse capítulo."],
+    ["verse the chapter does not have", "Esse capítulo não tem esse versículo."],
+    ["goes backwards", "O último versículo vem antes do primeiro."],
+    ["inside one chapter", "Escolha versículos de um só capítulo."],
+    ["no text", "Esse versículo não tem texto nesta Bíblia."],
+    ["choose a range", "Trecho grande demais. Escolha alguns versículos, como Salmo 119:1-20."],
+    ["not a passage", "Escreva assim: João 3:16 ou Salmo 23."],
+  ];
+  let verseAsked = 0; // the last preview asked for
+  let versePreviewed = ""; // its text, or null once the field was edited
 
   let service = null; // the one in the editor: {id, version, items, saved, theirs}
 
   const values = () => ({
     title: title.value,
     date: date.value,
-    items: service.items.map((item) => ({ id: item.id, song_id: item.song_id })),
+    items: service.items.map(({ id, kind, song_id, reference }) =>
+      kind === "bible" ? { id, reference } : { id, song_id },
+    ),
   });
   const dirty = () => service !== null && JSON.stringify(values()) !== service.saved;
   const discard = () => !dirty() || confirm("Há alterações não salvas. Descartar?");
@@ -66,18 +84,69 @@
       const button = element("button", "+ " + found.title, "row");
       if (found.author) button.append(element("small", found.author));
       button.addEventListener("click", () => {
-        if (service.items.length >= maxItems) {
-          message.textContent = `Um culto tem no máximo ${maxItems} músicas.`;
-          return;
-        }
-        service.items.push({ id: "", song_id: found.id, title: found.title });
-        showItems();
-        message.textContent = `“${found.title}” adicionada na posição ${service.items.length}.`;
+        add({ kind: "song", song_id: found.id, title: found.title }, message);
       });
       li.append(button);
       return li;
     },
   });
+
+  // add puts a new item at the end of the order, and says so in note.
+  function add(item, note) {
+    if (service.items.length >= maxItems) {
+      note.textContent = `Um culto tem no máximo ${maxItems} itens.`;
+      return false;
+    }
+    service.items.push({ id: "", ...item });
+    showItems();
+    const added = item.kind === "bible" ? "adicionado" : "adicionada";
+    note.textContent = `“${item.title}” ${added} na posição ${service.items.length}.`;
+    return true;
+  }
+
+  function clearVerse() {
+    verseAsked++;
+    versePreviewed = "";
+    verse.value = verseMessage.textContent = "";
+    versePreview.replaceChildren();
+  }
+
+  // previewVerse shows the slides of what is typed, or why there are none. It
+  // returns the passage, or null. An answer to older text is dropped.
+  async function previewVerse() {
+    const mine = ++verseAsked;
+    const at = account.turn();
+    const target = service;
+    const typed = verse.value.trim();
+    versePreviewed = typed;
+    if (!typed) {
+      verseMessage.textContent = "";
+      versePreview.replaceChildren();
+      return null;
+    }
+    const answer = await request("POST", "/v1/bible/preview", { reference: typed });
+    if (mine !== verseAsked || at !== account.turn() || target !== service) return null;
+    if (answer.status === 401) {
+      account.ended();
+      return null;
+    }
+    if (answer.status !== 200 || !answer.data) {
+      const error = answer.data?.error;
+      const known = error?.code === "invalid_reference" && verseProblems.find(([part]) => error.message.includes(part));
+      verseMessage.textContent = known ? known[1] : problem(answer);
+      versePreview.replaceChildren();
+      return null;
+    }
+    verseMessage.textContent = "";
+    versePreview.replaceChildren(
+      ...answer.data.slides.map((slide) => {
+        const li = element("li", slide.text);
+        li.prepend(element("small", slide.label));
+        return li;
+      }),
+    );
+    return answer.data;
+  }
 
   const account = app.start({
     view: byId("view"),
@@ -97,11 +166,12 @@
       ...service.items.map((item, index) => {
         const li = element("li", "", "item");
         const count = item.slides === undefined ? "" : ` · ${item.slides} slides`;
-        li.append(element("p", `${index + 1}. ${item.title}${count}`));
+        const name = item.kind === "bible" ? `Bíblia · ${item.title}` : item.title;
+        li.append(element("p", `${index + 1}. ${name}${count}`));
         const actions = element("div", "", "actions");
         const button = (text, label, run, disabled) => {
           const made = element("button", text);
-          made.setAttribute("aria-label", `${label}: ${item.title}`);
+          made.setAttribute("aria-label", `${label}: ${name}`);
           made.disabled = disabled;
           made.addEventListener("click", run);
           actions.append(made);
@@ -125,7 +195,7 @@
         return li;
       }),
     );
-    if (!service.items.length) items.append(element("li", "Nenhuma música ainda.", "hint"));
+    if (!service.items.length) items.append(element("li", "Nada ainda.", "hint"));
   }
 
   // show puts a saved service into the editor.
@@ -136,7 +206,7 @@
     service.saved = JSON.stringify(values());
     byId("current").hidden = !saved.current;
     conflict.hidden = true;
-    message.textContent = "";
+    message.textContent = verseMessage.textContent = "";
     showItems();
     browse.hidden = true;
     edit.hidden = false;
@@ -150,6 +220,7 @@
 
   function enter(saved) {
     search.value = "";
+    clearVerse();
     show(saved);
     findSongs();
     window.scrollTo(0, 0);
@@ -257,6 +328,31 @@
     }
   });
 
+  byId("verse-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("verse-add");
+    if (button.disabled || !service) return;
+    button.disabled = true;
+    const passage = await previewVerse();
+    button.disabled = false;
+    if (!passage) return;
+    const item = { kind: "bible", reference: passage.reference, title: passage.reference };
+    if (!add({ ...item, slides: passage.slides.length }, verseMessage)) return;
+    verse.value = versePreviewed = "";
+    versePreview.replaceChildren();
+  });
+  // Not for text already asked for, as by Enter: that would drop its answer, or
+  // wipe the word that it was added.
+  const previewLater = app.later(() => {
+    if (service && verse.value.trim() !== versePreviewed) previewVerse();
+  }, 500);
+  verse.addEventListener("input", () => {
+    // What was shown or being asked is for other text.
+    verseAsked++;
+    versePreviewed = null;
+    verseMessage.textContent = "";
+    previewLater();
+  });
   search.addEventListener("input", app.later(findSongs));
   window.addEventListener("beforeunload", (event) => {
     if (dirty()) event.preventDefault();

@@ -3,9 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
 	"github.com/pfsantosdasilva/live-service-screen/internal/worship"
@@ -205,5 +208,81 @@ func TestServicesFull(t *testing.T) {
 	service.ID = "b"
 	if err := s.CreateService(context.Background(), service, 1); !errors.Is(err, worship.ErrFull) {
 		t.Errorf("error = %v, want full", err)
+	}
+}
+
+func TestPassageItems(t *testing.T) {
+	ctx := context.Background()
+	s, l := newLibrary(t)
+	p := worship.New(s)
+	song := addSong(t, l, "A inventada", "", "um")
+	service := addService(t, p, "Culto", "2026-01-04", song.ID)
+	saved, err := p.Update(ctx, service.ID, 2, "Culto", "2026-01-04", []worship.Entry{
+		{Reference: "sl 23:1"}, {ID: service.Items[0].ID, SongID: song.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := queryStrings(t, s, "SELECT reference FROM service_items WHERE kind = 'bible'"); !slices.Equal(got,
+		[]string{"Salmo 23:1"}) || saved.Items[0].Title != "Salmo 23:1" || len(saved.Items[0].Slides) != 1 {
+		t.Fatalf("stored %q, service = %+v", got, saved)
+	}
+
+	// The database refuses an item that is neither one thing nor the other.
+	for _, values := range []string{
+		"'bible', NULL, NULL",
+		"'bible', '" + song.ID + "', 'Salmo 23'",
+		"'song', '" + song.ID + "', 'Salmo 23'",
+		"'song', NULL, NULL",
+	} {
+		_, err := s.db.ExecContext(ctx, "INSERT INTO service_items (service_id, id, position, kind, song_id, reference) "+ //nolint:gosec
+			"VALUES ('"+service.ID+"', 'x', 9, "+values+")")
+		if err == nil || !strings.Contains(err.Error(), "CHECK") {
+			t.Errorf("insert %s = %v, want a failed check", values, err)
+		}
+	}
+}
+
+// A database from before passages keeps its services when it is upgraded.
+func TestPassageMigrationKeepsItems(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "live.db")
+	old := fstest.MapFS{}
+	for _, name := range []string{
+		"0001_application_id.sql", "0002_accounts_sessions.sql", "0003_songs.sql", "0004_services.sql",
+	} {
+		body, err := embedded.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old[name] = &fstest.MapFile{Data: body}
+	}
+	s, err := open(ctx, path, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `
+		INSERT INTO songs VALUES ('a', 'A inventada', '', 'um', 1, 0, 'a inventada', 'um');
+		INSERT INTO services VALUES ('s', 'Culto', '2026-01-04', 2, 0);
+		INSERT INTO service_items VALUES ('s', 'i', 0, 'song', 'a'), ('s', 'j', 1, 'song', 'a');
+		INSERT INTO current_service VALUES (1, 's');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s = openStore(t, path)
+	got, err := worship.New(s).Get(ctx, "s")
+	if err != nil || !got.Current || !slices.Equal(itemIDs(got), []string{"i", "j"}) ||
+		got.Items[1].Kind != worship.KindSong || got.Items[1].Title != "A inventada" {
+		t.Fatalf("after the upgrade = %+v, %v", got, err)
+	}
+	if bad := queryStrings(t, s, "SELECT 'broken' FROM pragma_foreign_key_check"); len(bad) != 0 {
+		t.Error("foreign keys are broken")
+	}
+	// The references between the tables still hold.
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM songs WHERE id = 'a'"); err == nil {
+		t.Error("a song in a service was deleted")
 	}
 }

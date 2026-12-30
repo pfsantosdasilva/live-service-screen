@@ -7,10 +7,13 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"html"
 	"io/fs"
 	"net/http"
 	"path"
 	"time"
+
+	"github.com/pfsantosdasilva/live-service-screen/internal/bible"
 )
 
 // pagePolicy allows a page to load only what this server serves.
@@ -37,7 +40,7 @@ type file struct {
 	etag        string
 }
 
-var pages, assets = withDownload(withLogin(load("static"))), load("static/assets")
+var pages, assets = withCredit(withDownload(withLogin(load("static")))), load("static/assets")
 
 // withLogin puts the one login form into the pages that ask for it.
 func withLogin(files map[string]file) map[string]file {
@@ -55,6 +58,16 @@ func withLogin(files map[string]file) map[string]file {
 func withDownload(files map[string]file) map[string]file {
 	for name, f := range files {
 		files[name] = newFile(name, bytes.ReplaceAll(f.body, []byte("<!--download-->"), []byte(downloadURL)))
+	}
+	return files
+}
+
+// withCredit puts the credit that the Bible's licence asks for into the pages
+// that show its text.
+func withCredit(files map[string]file) map[string]file {
+	for name, f := range files {
+		credit := []byte(html.EscapeString(bible.Credit))
+		files[name] = newFile(name, bytes.ReplaceAll(f.body, []byte("<!--credit-->"), credit))
 	}
 	return files
 }

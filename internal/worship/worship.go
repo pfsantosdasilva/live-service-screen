@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/pfsantosdasilva/live-service-screen/internal/bible"
 	"github.com/pfsantosdasilva/live-service-screen/internal/control"
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
 )
@@ -21,6 +22,8 @@ const (
 
 	// KindSong is an item that shows a song of the library.
 	KindSong = "song"
+	// KindBible is an item that shows a passage of the Bible.
+	KindBible = "bible"
 
 	// storeTimeout bounds a call, so that a phone is not left waiting.
 	storeTimeout = 3 * time.Second
@@ -48,10 +51,11 @@ type Service struct {
 
 // Item is one part of a service.
 type Item struct {
-	ID     string // unique in the service, and kept when it moves
-	Kind   string
-	SongID string
-	// The rest is read from the song, not stored with the item.
+	ID        string // unique in the service, and kept when it moves
+	Kind      string
+	SongID    string // of a song
+	Reference string // of a passage, in canonical form
+	// The rest is read from the song or the Bible, not stored with the item.
 	Title  string
 	Lyrics string
 	Slides []control.Slide
@@ -66,19 +70,21 @@ type Summary struct {
 	Current bool   `json:"current"`
 }
 
-// Entry is one item of a changed service: a song, and the id of the item if the
-// service already had it.
+// Entry is one item of a changed service: a song or a passage, and the id of
+// the item if the service already had it.
 type Entry struct {
-	ID     string
-	SongID string
+	ID        string
+	SongID    string
+	Reference string // as typed
 }
 
 // Change is an item to store.
 type Change struct {
-	ID     string
-	Kind   string
-	SongID string
-	New    bool // otherwise the service must already have the id
+	ID        string
+	Kind      string
+	SongID    string
+	Reference string
+	New       bool // otherwise the service must already have the id
 }
 
 // Store keeps the services. A service it returns has its items in order, with
@@ -229,11 +235,20 @@ func (o orders) Current(ctx context.Context) (control.Order, error) {
 	return order, nil
 }
 
-// withSlides divides the lyrics of each item, once for a repeated song.
+// withSlides divides the text of each item, once for a repeated song.
 func withSlides(s Service) (Service, error) {
 	done := map[string][]control.Slide{}
 	for i := range s.Items {
 		item := &s.Items[i]
+		if item.Kind == KindBible {
+			ref, slides, err := bible.Passage(item.Reference)
+			if err != nil {
+				// Not the caller's input here either.
+				return Service{}, errors.New("worship: stored item " + item.ID + ": " + err.Error())
+			}
+			item.Title, item.Slides = ref.String(), slides
+			continue
+		}
 		slides, ok := done[item.SongID]
 		if !ok {
 			var err error
@@ -271,7 +286,11 @@ func changesOf(entries []Entry) ([]Change, error) {
 	changes := make([]Change, len(entries))
 	seen := map[string]bool{}
 	for i, e := range entries {
-		changes[i] = Change{ID: e.ID, Kind: KindSong, SongID: e.SongID}
+		change, err := changeOf(e, i+1)
+		if err != nil {
+			return nil, err
+		}
+		changes[i] = change
 		if e.ID == "" {
 			changes[i].ID, changes[i].New = rand.Text(), true
 		} else if seen[e.ID] {
@@ -280,4 +299,21 @@ func changesOf(entries []Entry) ([]Change, error) {
 		seen[changes[i].ID] = true
 	}
 	return changes, nil
+}
+
+// changeOf checks what an entry names. A passage is stored in canonical form.
+func changeOf(e Entry, position int) (Change, error) {
+	if (e.SongID == "") == (e.Reference == "") {
+		return Change{}, &library.InputError{Field: "items",
+			Reason: fmt.Sprintf("need either a song_id or a reference at position %d", position)}
+	}
+	if e.Reference == "" {
+		return Change{ID: e.ID, Kind: KindSong, SongID: e.SongID}, nil
+	}
+	ref, _, err := bible.Passage(e.Reference)
+	if err != nil {
+		return Change{}, &library.InputError{Field: "reference",
+			Reason: fmt.Sprintf("%s at position %d", bible.Reason(err), position)}
+	}
+	return Change{ID: e.ID, Kind: KindBible, Reference: ref.String()}, nil
 }

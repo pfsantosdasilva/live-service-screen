@@ -44,7 +44,7 @@
 <input id="title" maxlength="200" autocomplete="off">
 <label for="date">Data</label>
 <input id="date" type="date">
-<h2>Músicas, na ordem</h2>
+<h2>Ordem do culto</h2>
 <ol id="items"></ol>
 <label for="search">Adicionar música: buscar</label>
 <input id="search" type="search" maxlength="100" autocomplete="off">
@@ -52,6 +52,14 @@
 <ul id="songs"></ul>
 <button id="more-songs" type="button" class="row" hidden>Carregar mais músicas</button>
 <p><a href="/musicas">Cadastrar uma música nova</a></p>
+<form id="verse-form" method="post" novalidate>
+<label for="verse">Adicionar versículo</label>
+<input id="verse" maxlength="100" autocomplete="off" placeholder="Ex.: João 3:16 ou Salmo 23" aria-describedby="verse-message">
+<p id="verse-message" class="message" role="status"></p>
+<ol id="verse-preview" class="slides preview" tabindex="0" aria-label="Slides do versículo"></ol>
+<div class="actions"><button id="verse-add" type="submit">Adicionar</button></div>
+<p class="hint"><!--credit--></p>
+</form>
 <p id="message" class="message" role="status"></p>
 <div id="conflict" hidden>
 <p class="message">Outra pessoa mudou este culto. As suas alterações continuam aqui.</p>

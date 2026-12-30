@@ -100,22 +100,30 @@ A blank line in the lyrics starts a new slide, and a slide has at most 4 lines. 
 
 ## Services
 
-A service is one meeting: a title, a date and up to 50 items in order. For now every item is a song, and the same song
-may appear twice. The page `/cultos` prepares a service: create it, add songs, put them in order and choose it for the
-control page.
+A service is one meeting: a title, a date and up to 50 items in order. An item is a song of the library or a passage
+of the Bible, and either may appear twice. The page `/cultos` prepares a service: create it, add songs and verses, put
+them in order and choose it for the control page.
 
 | Route | Body |
 | --- | --- |
 | `GET /v1/services?limit=&offset=` | none; newest date first, the current one marked |
 | `POST /v1/services` | `{"title": "...", "date": "YYYY-MM-DD"}` |
 | `GET /v1/services/{id}` | none; returns the service and its items |
-| `PUT /v1/services/{id}` | `{"version": N, "title": "...", "date": "...", "items": [{"id": "...", "song_id": "..."}]}` |
+| `PUT /v1/services/{id}` | `{"version": N, "title": "...", "date": "...", "items": [{"id": "...", "song_id": "..."}, {"reference": "João 3:16"}]}` |
 | `DELETE /v1/services/{id}` | none |
 | `PUT /v1/services/current` | `{"id": "..."}`; chooses the service the control page runs |
+| `POST /v1/bible/preview` | `{"reference": "Sl 23"}`; returns the canonical reference and its slides without saving |
 
 `PUT` replaces all the items at once, so adding, removing and reordering are one change. Send the `id` of an item to
-keep it, and none for a new item. If someone else changed the service since `version`, the answer is 409 with the
+keep it, and none for a new item. Each item has either `song_id` or `reference`, never both; answers give its `kind`
+(`song` or `bible`) with the one that applies. If someone else changed the service since `version`, the answer is 409 with the
 current one. Items point to the songs, so a corrected lyric is seen at once, and a song in a service cannot be deleted.
+
+A reference is written as in Portuguese: `João 3:16`, `jo 3.16`, `1 Co 13:4-7`, `I Coríntios 13`, `Sl 23`,
+`Judas 3`. Accents are optional, except that `Jó` (or `job`) is needed for Job, since `jo` is John. A passage is a whole
+chapter or a range inside one chapter. It is stored in canonical form, and its text, from the [Bíblia Livre](#bible-text)
+in the binary, is read when shown: one slide per verse, a long verse in parts, at most 100 slides. A refused reference
+answers 400 `invalid_reference` with the reason.
 
 ## Android apps
 
@@ -170,7 +178,8 @@ Settings are listed in [.env.example](.env.example). To run it on a server, see 
 
 The binary carries the Bíblia Livre, copyright © 2018 Diego Santos, Mario Sérgio, e Marco Teles,
 <http://sites.google.com/site/biblialivre/>, under [CC BY 3.0 BR](http://creativecommons.org/licenses/by/3.0/br/).
-Notes and cross references were removed; [NOTICE](NOTICE) lists every change and the source. No page shows verses yet.
+Notes and cross references were removed; [NOTICE](NOTICE) lists every change and the source. The page `/cultos` shows this credit, and the
+members' page names the text and its licence.
 
 To rebuild `internal/bible/bible.txt.gz`, extract the USFM files of the source into an empty directory and run, from
 the repository root:

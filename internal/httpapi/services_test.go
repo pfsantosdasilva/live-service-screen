@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pfsantosdasilva/live-service-screen/internal/bible"
 	"github.com/pfsantosdasilva/live-service-screen/internal/control"
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
 	"github.com/pfsantosdasilva/live-service-screen/internal/live"
@@ -36,9 +37,12 @@ func newServiceServer(t *testing.T) controlServer {
 type serviceAnswer struct {
 	ID    string
 	Items []struct {
-		ID     string
-		SongID string `json:"song_id"`
-		Slides int
+		ID        string
+		Kind      string
+		SongID    string `json:"song_id"`
+		Reference string
+		Title     string
+		Slides    int
 	}
 }
 
@@ -68,16 +72,22 @@ func (s controlServer) service(t *testing.T) string {
 	return got.ID
 }
 
-// put replaces the items of a service; an entry is "song" or "item:song".
+// put replaces the items of a service; an entry is "song" or "item:song". A
+// song written "@João 3:16" is a passage.
 func (s controlServer) put(t *testing.T, id string, version int, entries ...string) serviceAnswer {
 	t.Helper()
 	items := []string{}
 	for _, e := range entries {
 		item, song, kept := strings.Cut(e, ":")
-		if !kept {
+		// A passage has a colon of its own.
+		if !kept || strings.HasPrefix(e, "@") {
 			item, song = "", e
 		}
-		items = append(items, `{"id":"`+item+`","song_id":"`+song+`"}`)
+		field := "song_id"
+		if passage, ok := strings.CutPrefix(song, "@"); ok {
+			field, song = "reference", passage
+		}
+		items = append(items, `{"id":"`+item+`","`+field+`":"`+song+`"}`)
 	}
 	res := s.send("PUT", "/v1/services/"+id, `{"version":`+strconv.Itoa(version)+
 		`,"title":"Culto","date":"2026-01-04","items":[`+strings.Join(items, ",")+`]}`, nil)
@@ -266,4 +276,69 @@ func TestServicesRefused(t *testing.T) {
 	if strings.Contains(s.logs(), "Culto") {
 		t.Error("log has a title")
 	}
+}
+
+func TestRunAMixedOrder(t *testing.T) {
+	s := newServiceServer(t)
+	song := s.song(t, "A inventada", "a um")
+	id := s.service(t)
+	first := s.put(t, id, 1, song, "@joao 3:16", "@Sl 23")
+	x, y, z := first.Items[0].ID, first.Items[1].ID, first.Items[2].ID
+	if got := first.Items[1]; got.Kind != "bible" || got.Reference != "João 3:16" || got.Title != "João 3:16" ||
+		got.SongID != "" || got.Slides != 1 || first.Items[2].Reference != "Salmo 23" || first.Items[2].Slides != 6 {
+		t.Fatalf("items = %+v", first.Items)
+	}
+	after := s.put(t, id, 2, y+":@João 3:16", x+":"+song, z+":@Salmo 23")
+	if after.Items[0].ID != y || after.Items[1].ID != x || after.Items[2].ID != z {
+		t.Fatalf("ids changed: %+v", after.Items)
+	}
+	s.send("PUT", "/v1/services/current", `{"id":"`+id+`"}`, nil)
+
+	verse := s.move(t, "next")
+	if verse.Item != y || verse.Label != "João 3:16" || !strings.HasPrefix(verse.Text, "Porque Deus amou") {
+		t.Fatalf("first slide = %+v", verse)
+	}
+	s.check(t, "next", x, 0, "a um")
+	if got := s.move(t, "next"); got.Item != z || got.Label != "Salmo 23:1" {
+		t.Fatalf("third = %+v", got)
+	}
+	s.check(t, "previous", x, 0, "a um")
+	s.check(t, "previous", y, 0, verse.Text)
+}
+
+func TestPassagesRefused(t *testing.T) {
+	s := newServiceServer(t)
+	id := s.service(t)
+	path := "/v1/services/" + id
+	put := func(item string) string {
+		return `{"version":1,"title":"a","date":"2026-01-04","items":[` + item + `]}`
+	}
+	for _, item := range []string{`{}`, `{"song_id":"x","reference":"João 3:16"}`, `{"id":"","reference":""}`} {
+		expect(t, s.send("PUT", path, put(item), nil), 400,
+			`"code":"invalid_items","message":"Items need either a song_id or a reference at position 1"`)
+	}
+	expect(t, s.send("PUT", path, put(`{"reference":"João 99"}`), nil), 400,
+		`"code":"invalid_reference","message":"Reference names a chapter the book does not have at position 1"`)
+	expect(t, s.send("PUT", path, put(`{"reference":"Sl 119"}`), nil), 400, `choose a range`)
+	long := strings.Repeat("a", bible.MaxReferenceLen+1)
+	expect(t, s.send("PUT", path, put(`{"reference":"`+long+`"}`), nil), 400, `"invalid_reference"`)
+
+	const preview = "/v1/bible/preview"
+	expect(t, s.send("POST", preview, `{"reference":"jo 3.16"}`, nil), 200,
+		`{"reference":"João 3:16","slides":[{"text":"Porque Deus amou`)
+	for _, ref := range []string{"", "Joaquim 1", long} {
+		expect(t, s.send("POST", preview, `{"reference":"`+ref+`"}`, nil), 400, `"invalid_reference"`)
+	}
+	expect(t, s.send("POST", preview, `{}`, nil), 400, `"invalid_body"`)
+	expect(t, s.send("GET", preview, "", nil), 405, `"method_not_allowed"`)
+	expect(t, s.send("POST", preview, `{"reference":"Sl 23"}`, map[string]string{"Sec-Fetch-Site": "cross-site"}),
+		403, `"cross_origin"`)
+	anonymous := s
+	anonymous.cookie = nil
+	expect(t, anonymous.send("POST", preview, `{"reference":"Sl 23"}`, nil), 401, `"unauthorized"`)
+
+	// Nothing was saved, and a full order of passages fits the body.
+	expect(t, s.send("GET", path, "", nil), 200, `"version":1,`)
+	many := strings.Repeat(`{"id":"","reference":"1 Tessalonicenses 5:16-18"},`, worship.MaxItems)
+	expect(t, s.send("PUT", path, put(strings.TrimSuffix(many, ",")), nil), 200, `"version":2`)
 }

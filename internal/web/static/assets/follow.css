@@ -54,3 +54,5 @@ h1 {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+footer { margin-top: 3rem; color: var(--muted); }
