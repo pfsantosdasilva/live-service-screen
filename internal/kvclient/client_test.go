@@ -19,11 +19,16 @@ const testDeadline = 5 * time.Second
 
 func listen(t *testing.T, addr string) net.Listener {
 	t.Helper()
-	ln, err := new(net.ListenConfig).Listen(context.Background(), "tcp", addr)
-	if err != nil {
-		t.Fatal(err)
+	// On a restart, a client that keeps dialing may hold the port for a moment.
+	for deadline := time.Now().Add(testDeadline); ; time.Sleep(5 * time.Millisecond) {
+		ln, err := new(net.ListenConfig).Listen(context.Background(), "tcp", addr)
+		if err == nil {
+			return ln
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
 	}
-	return ln
 }
 
 // startKV serves on addr and returns the address and a function that stops it.
