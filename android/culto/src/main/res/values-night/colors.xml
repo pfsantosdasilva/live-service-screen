@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#121010</color>
+    <color name="text">#F3EDE8</color>
+    <color name="accent">#FFB68A</color>
+    <color name="notice_background">#4A3200</color>
+    <color name="notice_text">#FFE4B5</color>
+    <bool name="light_system_bars">false</bool>
+</resources>

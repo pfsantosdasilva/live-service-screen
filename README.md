@@ -115,6 +115,26 @@ control page.
 keep it, and none for a new item. If someone else changed the service since `version`, the answer is 409 with the
 current one. Items point to the songs, so a corrected lyric is seen at once, and a song in a service cannot be deleted.
 
+## Android apps
+
+Two native Kotlin apps in [android/](android): **Culto**, where church members follow the slides (ready), and
+Controle, for the leader (to come). Both share the module `core`.
+
+With a JDK (17 or newer, CI uses 21; `javac` is needed, a Java runtime alone is not enough) and the Android SDK
+(`~/Android/Sdk`, or set `ANDROID_HOME`):
+
+```sh
+make android-test    # unit tests and lint
+make android-build   # android/culto/build/outputs/apk/debug/culto-debug.apk
+```
+
+The debug app follows `http://127.0.0.1:8086`; on a USB phone, run `adb reverse tcp:8086 tcp:8086` first. The release
+app follows `https://idpbpp-culto.paulofsantos.com`.
+
+With `JAVA_HOME` and `ANDROID_HOME` set, `cd android && ./gradlew assembleRelease` signs the APK when `IDPB_KEYSTORE`
+(path to a keystore outside the repository), `IDPB_KEYSTORE_PASSWORD`, `IDPB_KEY_ALIAS` and `IDPB_KEY_PASSWORD` are set
+as environment variables or Gradle properties. Without them the APK is unsigned.
+
 Settings are listed in [.env.example](.env.example). To run it on a server, see [docs/deploy.md](docs/deploy.md).
 
 ## Bible text
