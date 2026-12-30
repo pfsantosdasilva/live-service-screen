@@ -26,10 +26,13 @@ func TestPages(t *testing.T) {
 		page              bool
 	}{
 		{"/", html, true},
+		{"/ao-vivo", html, true},
 		{"/telao", html, true},
 		{"/controle", html, true},
 		{"/musicas", html, true},
 		{"/cultos", html, true},
+		{"/assets/icon.png", "image/png", false},
+		{"/assets/home.css", css, false},
 		{"/assets/app.js", js, false},
 		{"/assets/musicas.js", js, false},
 		{"/assets/cultos.js", js, false},
@@ -62,13 +65,33 @@ func TestPages(t *testing.T) {
 	}
 
 	for _, path := range []string{
-		"/nope", "/index.html", "/telao/", "/follow.html", "/controle/", "/controle.html", "/musicas/", "/cultos/",
+		"/nope", "/index.html", "/ao-vivo/", "/home.html", "/favicon.ico", "/telao/", "/follow.html", "/controle/", "/controle.html", "/musicas/", "/cultos/",
 		"/login.html", "/assets/", "/assets/nope.js",
 		"/assets/..%2ftelao.html", "/assets/%2e%2e%2fweb.go", "/assets/a/b",
 	} {
 		res := do(http.MethodGet, path, "")
 		if res.Code != 404 || !strings.Contains(res.Body.String(), `"not_found"`) {
 			t.Errorf("%s: %d %s", path, res.Code, res.Body)
+		}
+	}
+	home := do(http.MethodGet, "/", "").Body.String()
+	const download = `href="https://github.com/pfsantosdasilva/live-service-screen/releases/latest/download/culto.apk"` +
+		` rel="noopener noreferrer"`
+	for _, want := range []string{download, "Baixar o app Culto (Android)", `href="/ao-vivo"`} {
+		if strings.Count(home, want) != 1 {
+			t.Errorf("/: want %q once", want)
+		}
+	}
+	// The app of the leader is not offered to members.
+	if strings.Contains(strings.ToLower(home), "controle") || strings.Contains(home, "<script") {
+		t.Errorf("/: %s", home)
+	}
+	if follow := do(http.MethodGet, "/ao-vivo", "").Body.String(); !strings.Contains(follow, "Aguardando o início do culto") {
+		t.Errorf("/ao-vivo: %s", follow)
+	}
+	for _, path := range []string{"/", "/ao-vivo", "/telao", "/controle", "/musicas", "/cultos"} {
+		if body := do(http.MethodGet, path, "").Body.String(); !strings.Contains(body, `<link rel="icon" type="image/png" href="/assets/icon.png">`) {
+			t.Errorf("%s: no favicon", path)
 		}
 	}
 	for _, path := range []string{"/controle", "/musicas", "/cultos"} {

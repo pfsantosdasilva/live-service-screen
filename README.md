@@ -26,7 +26,9 @@ curl -N http://127.0.0.1:8086/v1/live/stream
 `make dev` starts only the web server. Without the key-value server it still serves, but `/readyz` answers 503.
 `GET /v1/live/stream` sends the current slide state, then each change, as Server-Sent Events.
 
-Two pages follow it: `/telao` for the projector and `/` for members' phones.
+Two pages follow it: `/telao` for the projector and `/ao-vivo` for members' phones and computers. `/` is the public
+page for members: it offers the Android app Culto for download and links to `/ao-vivo` for those on iPhone or a
+computer.
 
 `/controle` is the page the worship leader uses on a phone: log in, then move the slides with large buttons and a
 preview of the next one. To try it locally, set a password (see [Accounts](#accounts)) and open
@@ -135,9 +137,32 @@ make android-build   # android/<app>/build/outputs/apk/debug/<app>-debug.apk
 The debug apps use `http://127.0.0.1:8086`; on a USB phone, run `adb reverse tcp:8086 tcp:8086` first. The release
 apps use `https://idpbpp-culto.paulofsantos.com`.
 
-With `JAVA_HOME` and `ANDROID_HOME` set, `cd android && ./gradlew assembleRelease` signs the APKs when `IDPB_KEYSTORE`
-(path to a keystore outside the repository), `IDPB_KEYSTORE_PASSWORD`, `IDPB_KEY_ALIAS` and `IDPB_KEY_PASSWORD` are set
-as environment variables or Gradle properties. Without them they are unsigned.
+### Making a release
+
+The release APKs are signed with one key kept outside the repository. Create it once, in a terminal; it goes to
+`~/.idpb/idpb-release.jks`, or to the path in `IDPB_KEYSTORE`:
+
+```sh
+scripts/android_release.sh new-key
+```
+
+Back up that file and its password. Without both, installed apps can never be updated.
+
+For each release, raise `app.versionCode` and `app.versionName` in
+[android/gradle.properties](android/gradle.properties), commit, and run:
+
+```sh
+scripts/android_release.sh build    # asks for the password once
+```
+
+It writes `dist/culto.apk` and `dist/controle.apk`, checks their signatures and prints their SHA-256 and the
+certificate's. It refuses to run while `android/` has uncommitted changes.
+
+The download button on `/` points to `culto.apk` in the latest GitHub release. Attach **only `culto.apk`** to a
+release, never `controle.apk`: give that one to the leader directly.
+
+Without the script, `./gradlew assembleRelease` signs only when `IDPB_KEYSTORE`, `IDPB_KEYSTORE_PASSWORD`,
+`IDPB_KEY_ALIAS` and `IDPB_KEY_PASSWORD` are set; otherwise the APKs are unsigned.
 
 Settings are listed in [.env.example](.env.example). To run it on a server, see [docs/deploy.md](docs/deploy.md).
 
