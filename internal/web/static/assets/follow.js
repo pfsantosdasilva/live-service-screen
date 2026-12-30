@@ -16,7 +16,8 @@
       if (label.textContent !== caption) label.textContent = caption;
       slide.hidden = !text;
       label.hidden = !caption;
-      waiting.hidden = shown;
+      // A screen blanked during the service stays empty; version 0 is one never used.
+      waiting.hidden = state.version > 0;
     },
     (connected) => {
       notice.hidden = connected;

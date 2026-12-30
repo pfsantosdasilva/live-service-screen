@@ -26,11 +26,14 @@ curl -N http://127.0.0.1:8086/v1/live/stream
 `make dev` starts only the web server. Without the key-value server it still serves, but `/readyz` answers 503.
 `GET /v1/live/stream` sends the current slide state, then each change, as Server-Sent Events.
 
-Two pages follow it: `/telao` for the projector and `/` for members' phones.
+Two pages follow it: `/telao` for the projector and `/ao-vivo` for members' phones (`/` redirects there).
 
 `/controle` is the page the worship leader uses on a phone: log in, then move the slides with large buttons and a
 preview of the next one. To try it locally, set a password (see [Accounts](#accounts)) and open
 `http://127.0.0.1:8086/controle`.
+
+From Chrome on Android the site installs as two apps side by side: "Controle" from `/controle` for the leader and
+"Culto" from `/ao-vivo` for members (menu, then install the app). They need HTTPS and do not work offline.
 
 With Docker Compose:
 
@@ -81,7 +84,7 @@ With `make dev`, start it with `COOKIE_SECURE=false` so that curl keeps the cook
 
 ## Songs
 
-A logged-in account keeps the song library, on the page `/musicas` (in Portuguese, like every page) or through the API.
+A logged-in account keeps the song library, on the page `/controle/musicas` (in Portuguese, like every page) or through the API.
 Reading needs a login too, because lyrics are usually copyrighted.
 
 | Route | Body |
@@ -99,7 +102,7 @@ A blank line in the lyrics starts a new slide, and a slide has at most 4 lines. 
 ## Services
 
 A service is one meeting: a title, a date and up to 50 items in order. For now every item is a song, and the same song
-may appear twice. The page `/cultos` prepares a service: create it, add songs, put them in order and choose it for the
+may appear twice. The page `/controle/cultos` prepares a service: create it, add songs, put them in order and choose it for the
 control page.
 
 | Route | Body |

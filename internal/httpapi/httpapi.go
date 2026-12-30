@@ -90,11 +90,15 @@ func New(d Deps) http.Handler {
 			d.serviceRoutes(mux)
 		}
 	}
-	get("/{$}", web.Page("follow.html"))
+	get("/{$}", web.Redirect("/ao-vivo"))
+	get("/ao-vivo", web.Page("follow.html"))
 	get("/telao", web.Page("telao.html"))
+	// The leader's pages share the /controle prefix: it is the scope of the installed app.
 	get("/controle", web.Page("controle.html"))
-	get("/musicas", web.Page("musicas.html"))
-	get("/cultos", web.Page("cultos.html"))
+	get("/controle/musicas", web.Page("musicas.html"))
+	get("/controle/cultos", web.Page("cultos.html"))
+	get("/musicas", web.Redirect("/controle/musicas"))
+	get("/cultos", web.Redirect("/controle/cultos"))
 	get("/assets/{file}", web.Asset(notFound))
 	mux.HandleFunc("/", notFound)
 	return wrap(d.Logger, mux)

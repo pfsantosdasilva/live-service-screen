@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>Músicas — IDPB Padre Paraíso</title>
+<link rel="manifest" href="/assets/controle.webmanifest" crossorigin="use-credentials">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="/assets/controle-maskable.png">
+<link rel="icon" type="image/png" href="/assets/controle-192.png">
 <link rel="stylesheet" href="/assets/controle.css">
 <link rel="stylesheet" href="/assets/editor.css">
 <script src="/assets/app.js" defer></script>
@@ -18,7 +23,7 @@
 <h1>Músicas</h1>
 <button id="logout" type="button">Sair</button>
 </header>
-<nav aria-label="Páginas"><a href="/controle">Controle</a> <a href="/musicas" aria-current="page">Músicas</a> <a href="/cultos">Cultos</a></nav>
+<nav aria-label="Páginas"><a href="/controle">Controle</a> <a href="/controle/musicas" aria-current="page">Músicas</a> <a href="/controle/cultos">Cultos</a></nav>
 
 <section id="browse" aria-label="Lista de músicas">
 <button id="new" type="button" class="primary row">Nova música</button>

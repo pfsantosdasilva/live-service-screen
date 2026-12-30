@@ -1,0 +1,31 @@
+{
+  "id": "/controle",
+  "name": "Controle — IDPB Padre Paraíso",
+  "short_name": "Controle",
+  "lang": "pt-BR",
+  "start_url": "/controle",
+  "scope": "/controle",
+  "display": "standalone",
+  "theme_color": "#101010",
+  "background_color": "#101010",
+  "icons": [
+    {
+      "src": "/assets/controle-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/controle-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/controle-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

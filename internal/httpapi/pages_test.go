@@ -20,16 +20,17 @@ func TestPages(t *testing.T) {
 		return rec
 	}
 	const html, js, css = "text/html; charset=utf-8", "text/javascript; charset=utf-8", "text/css; charset=utf-8"
+	const manifest = "application/manifest+json"
 
 	for _, tt := range []struct {
 		path, contentType string
 		page              bool
 	}{
-		{"/", html, true},
+		{"/ao-vivo", html, true},
 		{"/telao", html, true},
 		{"/controle", html, true},
-		{"/musicas", html, true},
-		{"/cultos", html, true},
+		{"/controle/musicas", html, true},
+		{"/controle/cultos", html, true},
 		{"/assets/app.js", js, false},
 		{"/assets/musicas.js", js, false},
 		{"/assets/cultos.js", js, false},
@@ -41,6 +42,10 @@ func TestPages(t *testing.T) {
 		{"/assets/follow.css", css, false},
 		{"/assets/telao.css", css, false},
 		{"/assets/controle.css", css, false},
+		{"/assets/controle.webmanifest", manifest, false},
+		{"/assets/culto.webmanifest", manifest, false},
+		{"/assets/controle-192.png", "image/png", false},
+		{"/assets/culto-maskable.png", "image/png", false},
 	} {
 		res := do(http.MethodGet, tt.path, "")
 		if res.Code != 200 || res.Body.Len() == 0 || res.Header().Get("Content-Type") != tt.contentType ||
@@ -48,7 +53,8 @@ func TestPages(t *testing.T) {
 			t.Errorf("%s: %d %v", tt.path, res.Code, res.Header())
 		}
 		policy := res.Header().Get("Content-Security-Policy")
-		if got := strings.Contains(policy, "script-src 'self'"); got != tt.page || strings.Contains(policy, "unsafe") ||
+		if got := strings.Contains(policy, "script-src 'self'"); got != tt.page ||
+			strings.Contains(policy, "manifest-src 'self'") != tt.page || strings.Contains(policy, "unsafe") ||
 			!strings.HasPrefix(policy, "default-src 'none'") {
 			t.Errorf("%s: policy %q", tt.path, policy)
 		}
@@ -63,6 +69,7 @@ func TestPages(t *testing.T) {
 
 	for _, path := range []string{
 		"/nope", "/index.html", "/telao/", "/follow.html", "/controle/", "/controle.html", "/musicas/", "/cultos/",
+		"/ao-vivo/", "/controle/musicas/", "/controle/cultos/",
 		"/login.html", "/assets/", "/assets/nope.js",
 		"/assets/..%2ftelao.html", "/assets/%2e%2e%2fweb.go", "/assets/a/b",
 	} {
@@ -71,9 +78,20 @@ func TestPages(t *testing.T) {
 			t.Errorf("%s: %d %s", path, res.Code, res.Body)
 		}
 	}
-	for _, path := range []string{"/controle", "/musicas", "/cultos"} {
+	for _, path := range []string{"/controle", "/controle/musicas", "/controle/cultos"} {
 		if body := do(http.MethodGet, path, "").Body.String(); strings.Count(body, `id="login-form"`) != 1 {
 			t.Errorf("%s: no login form", path)
+		}
+	}
+	for from, to := range map[string]string{"/": "/ao-vivo", "/musicas": "/controle/musicas", "/cultos": "/controle/cultos"} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			res := do(method, from, "")
+			if res.Code != 302 || res.Header().Get("Location") != to || res.Header().Get("Cache-Control") != "no-cache" {
+				t.Errorf("%s %s: %d %v", method, from, res.Code, res.Header())
+			}
+		}
+		if res := do(http.MethodPost, from, ""); res.Code != 405 {
+			t.Errorf("POST %s: %d", from, res.Code)
 		}
 	}
 	// The router cleans the path first; what it points to does not exist.

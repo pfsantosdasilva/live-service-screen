@@ -15,7 +15,7 @@ import (
 
 // pagePolicy allows a page to load only what this server serves.
 const pagePolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
-	"img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	"img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 //go:embed static
 var static embed.FS
@@ -24,6 +24,9 @@ var contentTypes = map[string]string{
 	".html": "text/html; charset=utf-8",
 	".css":  "text/css; charset=utf-8",
 	".js":   "text/javascript; charset=utf-8",
+	".png":  "image/png",
+
+	".webmanifest": "application/manifest+json",
 }
 
 type file struct {
@@ -87,7 +90,16 @@ func Page(name string) http.HandlerFunc {
 	}
 }
 
-// Asset serves the script or style named by the {file} part of the route.
+// Redirect sends the browser to where a page lives now. It is temporary and
+// not cached, so that the address can change again.
+func Redirect(to string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		http.Redirect(w, r, to, http.StatusFound)
+	}
+}
+
+// Asset serves the file named by the {file} part of the route.
 func Asset(notFound http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Only a lookup by exact name: no path ever reaches a file system.
