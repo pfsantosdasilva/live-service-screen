@@ -1,29 +1,14 @@
 :root {
-  color-scheme: light dark;
-  --background: #fffbf4;
-  --surface: #f4ede0;
-  --text: #1e1911;
-  --muted: #5c5347;
-  --border: #7d705c;
-  --accent: #94380f;
+  color-scheme: dark;
+  --background: #0f0d0a;
+  --surface: #1d1914;
+  --text: #f5efe3;
+  --muted: #bdb3a3;
+  --border: #8c7f69;
+  --accent: #d5a420;
   --gold: #d5a420;
   --on-gold: #14100a;
-  /* Gold alone has too little contrast on the light background. */
-  --gold-edge: #94380f;
-  --notice: #7a4b00;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0f0d0a;
-    --surface: #1d1914;
-    --text: #f5efe3;
-    --muted: #bdb3a3;
-    --border: #8c7f69;
-    --accent: #d5a420;
-    --gold-edge: #d5a420;
-    --notice: #ffc766;
-  }
+  --notice: #ffc766;
 }
 
 * { box-sizing: border-box; }
@@ -79,7 +64,7 @@ fieldset { display: flex; gap: 0.75rem; margin: 0; padding: 0; border: 0; }
 
 #login-button,
 #next {
-  border: 2px solid var(--gold-edge);
+  border: 2px solid var(--gold);
   background: var(--gold);
   color: var(--on-gold);
   font-weight: 700;

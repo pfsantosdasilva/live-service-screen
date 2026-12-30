@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The small emblem of a header, on the same tile as the large one. -->
+<!-- The small emblem of a header, with clear space around it. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:width="28dp"
         android:height="36dp"
         android:gravity="center">
-        <shape>
-            <solid android:color="@color/emblem_tile" />
-            <corners android:radius="6dp" />
-        </shape>
+        <shape />
     </item>
     <item
         android:width="22dp"

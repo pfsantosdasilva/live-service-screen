@@ -58,7 +58,7 @@ li { margin-bottom: 0.5rem; overflow-wrap: anywhere; }
 .item button { background: var(--background); }
 
 .primary {
-  border: 2px solid var(--gold-edge);
+  border: 2px solid var(--gold);
   background: var(--gold);
   color: var(--on-gold);
   font-weight: 700;

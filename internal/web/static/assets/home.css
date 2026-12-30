@@ -1,17 +1,6 @@
 :root {
   --gold: #d5a420;
   --on-gold: #14100a;
-  /* Gold alone has too little contrast on the light background. */
-  --gold-edge: #94380f;
-  /* The emblem is gold, so on the light page it needs a dark ground. */
-  --emblem-tile: #040507;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --gold-edge: #d5a420;
-    --emblem-tile: transparent;
-  }
 }
 
 body {
@@ -22,8 +11,6 @@ body {
   display: block;
   margin: 0.5rem auto 0;
   padding: 1rem 1.25rem;
-  border-radius: 1.5rem;
-  background: var(--emblem-tile);
 }
 
 h1 {
@@ -51,7 +38,7 @@ li {
 .button {
   display: block;
   padding: 1rem;
-  border: 2px solid var(--gold-edge);
+  border: 2px solid var(--gold);
   border-radius: 0.75rem;
   background: var(--gold);
   color: var(--on-gold);

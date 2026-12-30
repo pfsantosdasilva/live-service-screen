@@ -1,20 +1,10 @@
 :root {
-  color-scheme: light dark;
-  --background: #fffbf4;
-  --text: #1e1911;
-  --muted: #5c5347;
-  --accent: #94380f;
-  --notice: #7a4b00;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0f0d0a;
-    --text: #f5efe3;
-    --muted: #bdb3a3;
-    --accent: #d5a420;
-    --notice: #ffc766;
-  }
+  color-scheme: dark;
+  --background: #0f0d0a;
+  --text: #f5efe3;
+  --muted: #bdb3a3;
+  --accent: #d5a420;
+  --notice: #ffc766;
 }
 
 body {
