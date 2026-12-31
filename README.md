@@ -3,7 +3,7 @@
 A live screen system for church services, written in Go. The worship leader moves song lyrics, Bible verses and
 announcements forward from a phone, and the projector and every member's phone follow.
 
-**Status:** in progress. There is no public link yet. Security: see [SECURITY.md](SECURITY.md).
+**Status:** in progress. There is no public link yet.
 
 ## Planned design
 
@@ -262,6 +262,13 @@ the repository root:
 ```sh
 go run ./internal/bible/gen <directory>
 ```
+
+## Security
+
+Anyone can follow the screens without an account, and nothing about them is stored. Only two accounts can change what
+is shown. The project follows common good practice for passwords, sessions, containers and dependencies, and every
+change is checked automatically before it is merged. Please report a security problem privately to the repository
+owner, not in a public issue.
 
 ## License
 
