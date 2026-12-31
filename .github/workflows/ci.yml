@@ -61,7 +61,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Compose file
-        run: docker compose --profile public config -q
+        run: |
+          docker compose --profile public config -q
+          # Every service must have a limit on the size of its logs.
+          docker compose --profile public config --format json |
+            jq -e '.services | all(.logging.options."max-size")'
       - name: Scripts
         run: shellcheck scripts/*.sh && scripts/init_env_test.sh
       - name: Start the container and wait until it is healthy

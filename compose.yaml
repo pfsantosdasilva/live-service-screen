@@ -3,6 +3,10 @@ x-hardening: &hardening
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   tmpfs: [/tmp]
+  # Logs without a limit fill the disk that every project of the server shares.
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
 
 # api and kv run different programs from the same build.
 x-build: &build

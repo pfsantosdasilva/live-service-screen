@@ -281,7 +281,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		deps.Replica, deps.SyncToken = db, cfg.SyncToken
 	}
 	h := httpapi.New(deps)
-	return serve(ctx, newServer(h, log), ln, shutdownTimeout)
+	return serve(ctx, newServer(h, log), limit(ln, maxConnections), shutdownTimeout)
 }
 
 // startKV serves the key-value store inside this process, on a loopback port
@@ -315,6 +315,7 @@ func newServer(h http.Handler, log *slog.Logger) *http.Server {
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    maxHeaderBytes,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 }

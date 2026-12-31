@@ -118,7 +118,7 @@ func New(d Deps) http.Handler {
 	get("/historico", web.Page("historico.html"))
 	get("/assets/{file}", web.Asset(notFound))
 	mux.HandleFunc("/", notFound)
-	return wrap(d.Logger, mux)
+	return wrap(d.Logger, !d.InsecureCookie, mux)
 }
 
 func (d Deps) ready(w http.ResponseWriter, r *http.Request) {
