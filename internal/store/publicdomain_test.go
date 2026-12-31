@@ -53,7 +53,8 @@ func TestPublicDomainMigration(t *testing.T) {
 		INSERT INTO service_items (service_id, id, position, kind, song_id) VALUES ('s', 'i', 0, 'song', 'a');
 		INSERT INTO service_items (service_id, id, position, kind, reference) VALUES ('s', 'j', 1, 'bible', 'Salmo 23');
 		INSERT INTO current_service VALUES (1, 's');
-		INSERT INTO replica VALUES (1, '"old"');`); err != nil {
+		INSERT INTO replica VALUES (1, '"old"');
+		INSERT INTO history VALUES (7, '2026-01-04', 's', 'Culto', '2026-01-04', 'i', 'song', 'A', 'a', '', 1);`); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
@@ -76,6 +77,10 @@ func TestPublicDomainMigration(t *testing.T) {
 	}
 	if applied, err := s.ReplicaApplied(ctx); err != nil || applied != "" {
 		t.Fatalf("applied = %q, %v", applied, err)
+	}
+	// The history is made again by a later migration, and keeps its rows.
+	if entries, last, err := s.UnsentHistory(ctx, 10); err != nil || len(entries) != 1 || last != 7 {
+		t.Fatalf("history = %+v, %d, %v", entries, last, err)
 	}
 }
 

@@ -31,7 +31,9 @@ Não precisa fazer nada. O projetor continua com o slide escolhido no notebook. 
 alguma coisa **no site**, o projetor volta a seguir o site. Por isso, volte a usar o site: quem acompanha pela
 internet não vê o que é feito no notebook.
 
-O que foi mostrado sem internet fica, por enquanto, apenas no histórico do notebook.
+O que foi mostrado sem internet vai sozinho para o histórico do site, em até um minuto depois que a internet volta,
+sem repetir o que já estava lá. Se o notebook for desligado antes, o envio acontece na próxima vez que ele for ligado
+com internet.
 
 ### Músicas e cultos
 

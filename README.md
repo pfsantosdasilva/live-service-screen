@@ -165,6 +165,7 @@ America/Sao_Paulo. The page `/historico` lists it by day.
 | Route | Body |
 | --- | --- |
 | `GET /v1/history?limit=&offset=` | none; newest day first, one entry per day and service, each with its items in the order shown |
+| `POST /v1/sync/history` | `{"entries": [...]}`, at most 200 and 512 KiB, from a church laptop (bearer `SYNC_TOKEN`, no session); answers `{"stored": n, "known": n, "ignored": n}`. Each entry has `day`, `service_id`, `service_title`, `service_date`, `item_id`, `kind`, `title`, `song_id`, `reference`, `shown_at`. Invalid or too old ones are ignored |
 
 Kept: the day, the service's id, title and date, the item's kind and title, the song id or Bible reference, and when it
 was first shown (UTC). Lyrics and announcement texts are not kept. The words are copies, so they stay after the service
@@ -182,12 +183,17 @@ which always shows the laptop, stays up, and the leader opens the laptop's addre
 - The library is copied from `GET /v1/sync/snapshot`, which needs `Authorization: Bearer $SYNC_TOKEN` and exists only
   where `SYNC_TOKEN` is set. It is applied all or nothing, and only when it changed.
 - The last leader action wins: a reconnect does not undo a slide chosen on the laptop.
+- What was shown on the laptop alone is sent to the online history with `POST /v1/sync/history`, with the same
+  token and only where `SYNC_TOKEN` is set. It goes oldest first in batches of up to 200, after start and then about
+  every 30 s (longer while offline). The laptop moves on only after the server confirms a batch, and the server keeps
+  one entry per day, service and item, so sending twice adds nothing. Slides mirrored from the site are not sent: the
+  server recorded them.
 - Songs and services cannot be changed there (409 `local_read_only`).
 - `/readyz` does not depend on the online server, and the laptop starts from its last copy with no internet.
 
 | Setting | Meaning |
 | --- | --- |
-| `SYNC_TOKEN` | At least 32 bytes, the same on both. Empty online: no snapshot route. |
+| `SYNC_TOKEN` | At least 32 bytes, the same on both. Empty online: no snapshot or history upload route. |
 | `UPSTREAM_URL` | Laptop only. `https://host`; plain http only for loopback. |
 | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | Laptop only, both or neither, for a site behind Cloudflare Access. |
 

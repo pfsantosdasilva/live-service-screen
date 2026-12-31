@@ -33,6 +33,10 @@ import (
 
 var version = "dev" // set at build time
 
+// How often a laptop looks for history to send; zero means the default. Only
+// tests change it.
+var historyInterval time.Duration
+
 const (
 	// Shorter than the 10 s Docker waits before killing a container.
 	shutdownTimeout    = 8 * time.Second
@@ -264,7 +268,8 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		client := upstream.New(upstream.Options{
 			URL: cfg.UpstreamURL, Token: cfg.SyncToken,
 			AccessClientID: cfg.CFAccessClientID, AccessClientSecret: cfg.CFAccessClientSecret,
-			Copy: db, Screen: hub, Logger: log,
+			Copy: db, Screen: hub, History: db, Logger: log,
+			HistoryInterval: historyInterval,
 		})
 		syncing.Go(func() { client.Run(syncCtx) })
 		// Deferred last, so it stops before what it writes to.

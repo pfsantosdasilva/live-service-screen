@@ -163,3 +163,31 @@ func TestHistoryMigrationKeepsServices(t *testing.T) {
 		t.Errorf("history = %q", got)
 	}
 }
+
+// Ids are never used again, or a row could pass for one already sent.
+func TestHistorySent(t *testing.T) {
+	s := openStore(t, filepath.Join(t.TempDir(), "live.db"))
+	ctx := context.Background()
+	unsent := func() ([]history.Entry, int64) {
+		t.Helper()
+		entries, last, err := s.UnsentHistory(ctx, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return entries, last
+	}
+	addEntry(t, s, "2026-01-04", "s", "a", 10, "")
+	addEntry(t, s, "2026-01-04", "s", "b", 20, "")
+	entries, last := unsent()
+	if len(entries) != 2 || entries[0].ItemID != "a" || entries[0].ShownAt.Unix() != 10 || entries[1].SongID != "song-b" {
+		t.Fatalf("unsent = %+v", entries)
+	}
+	if err := s.HistorySent(ctx, last); err != nil {
+		t.Fatal(err)
+	}
+	// Retention removes all, the newest too.
+	addEntry(t, s, "2029-01-07", "s", "c", 30, "2027-01-07")
+	if entries, _ := unsent(); len(entries) != 1 || entries[0].ItemID != "c" {
+		t.Fatalf("after retention, unsent = %+v", entries)
+	}
+}

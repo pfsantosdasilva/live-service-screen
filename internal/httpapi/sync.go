@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pfsantosdasilva/live-service-screen/internal/history"
 	"github.com/pfsantosdasilva/live-service-screen/internal/replica"
 )
 
@@ -25,10 +26,38 @@ type Replica interface {
 	ReplicaSnapshot(ctx context.Context, maxBytes int) (replica.Snapshot, string, error)
 }
 
-// syncRoutes adds the snapshot of the library, for whoever has the token.
+// syncRoutes adds what a church laptop uses, for whoever has the token: the
+// snapshot of the library, and where to send what it showed without internet.
 func (d Deps) syncRoutes(mux *http.ServeMux) {
-	mux.Handle("GET "+replica.Path, noStore(d.requireToken(d.snapshot())))
-	mux.Handle(replica.Path, noStore(methodNotAllowed("GET, HEAD")))
+	if d.Replica != nil {
+		mux.Handle("GET "+replica.Path, noStore(d.requireToken(d.snapshot())))
+		mux.Handle(replica.Path, noStore(methodNotAllowed("GET, HEAD")))
+	}
+	if d.History != nil {
+		mux.Handle("POST "+history.SyncPath, noStore(d.requireToken(d.receiveHistory)))
+		mux.Handle(history.SyncPath, noStore(methodNotAllowed("POST")))
+	}
+}
+
+// receiveHistory logs counts only: titles are not for the log.
+func (d Deps) receiveHistory(w http.ResponseWriter, r *http.Request) {
+	const shape = `{"entries": [...]} with at most 200 entries`
+	var batch history.Batch
+	if !readJSONUpTo(w, r, &batch, shape, history.MaxBatchBytes) {
+		return
+	}
+	if len(batch.Entries) > history.MaxBatch {
+		writeInvalidBody(w, shape)
+		return
+	}
+	receipt, err := d.History.Receive(r.Context(), batch.Entries)
+	if err != nil {
+		d.internalError(w, r, "receiving history", err)
+		return
+	}
+	d.Logger.InfoContext(r.Context(), "history received", "stored", receipt.Stored, "known", receipt.Known,
+		"ignored", receipt.Ignored, "request_id", requestID(r.Context()))
+	writeJSON(w, http.StatusOK, receipt)
 }
 
 // requireToken compares digests, which have one length, so that the time taken

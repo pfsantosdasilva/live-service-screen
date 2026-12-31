@@ -26,4 +26,7 @@ current service still works, and an unchanged snapshot does not undo the choice.
 - A change online to any song or service copies everything again, and brings back the online current service.
 - A laptop restarted without internet forgets the slide on screen; the leader picks it again.
 - The leader needs a second password, as the church Wi-Fi uses plain http.
-- What was shown while offline stays in the laptop's history for now.
+- What was shown while offline is sent to the online history once there is internet. This is the one thing that goes
+  from the laptop to the server: history is only added to, and one entry per day, service and item makes a repeated
+  send harmless, so there is nothing to merge. The laptop keeps the id of the last row sent, and history ids are never
+  used again. If the server has an entry already, its time stays.
