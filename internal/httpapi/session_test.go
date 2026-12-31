@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pfsantosdasilva/live-service-screen/internal/auth"
 	"github.com/pfsantosdasilva/live-service-screen/internal/store"
@@ -146,10 +147,38 @@ func TestCookieModes(t *testing.T) {
 		h, _ := sessionServer(t, func(d *Deps) { d.InsecureCookie = tt.insecure })
 		c := sessionCookie(t, do(h, call{method: "POST", body: loginBody}))
 		if c.Name != tt.name || c.Secure == tt.insecure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode ||
-			c.Path != "/" || c.Domain != "" || c.MaxAge != 7*24*3600 {
+			c.Path != "/" || c.Domain != "" || c.MaxAge != 365*24*3600 {
 			t.Errorf("insecure %v: cookie = %v", tt.insecure, c)
 		}
 		expect(t, do(h, call{method: "GET", cookie: c}), 200, "lider")
+	}
+}
+
+// A browser forgets a cookie at its Max-Age, so a renewed session sends it again.
+func TestCookieRenewal(t *testing.T) {
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "live.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	now := time.Now()
+	service := auth.New(db, auth.Options{
+		Now: func() time.Time { return now }, Params: auth.Params{Memory: 8, Time: 1, Threads: 1},
+	})
+	if err := service.SetPassword(context.Background(), "lider", testPassword); err != nil {
+		t.Fatal(err)
+	}
+	h := New(Deps{Logger: slog.New(slog.DiscardHandler), Auth: service})
+	first := sessionCookie(t, do(h, call{method: "POST", body: loginBody}))
+
+	if res := do(h, call{method: "GET", cookie: first}); len(res.Result().Cookies()) != 0 {
+		t.Error("a new session sent its cookie again")
+	}
+	now = now.Add(48 * time.Hour)
+	again := sessionCookie(t, do(h, call{method: "GET", cookie: first}))
+	if again.Value != first.Value || again.MaxAge != first.MaxAge || !again.HttpOnly || !again.Secure ||
+		again.SameSite != http.SameSiteStrictMode {
+		t.Errorf("renewed cookie = %v", again)
 	}
 }
 

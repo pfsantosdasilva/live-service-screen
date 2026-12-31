@@ -19,5 +19,7 @@ who knows its name lock the leader out.
 - Logout and password changes take effect on the next request. Each protected request reads the database.
 - Someone who uses many addresses gets more guesses. Long passwords, Argon2id and the limit of two hashes at a time
   keep guessing slow.
+- A session lasts a year from its last use, so the leader logs in once on a phone. A lost phone stays logged in until
+  somebody changes the password of its account, which ends all its sessions.
 - People behind the same address, such as the church Wi-Fi, share one count.
 - Restoring a backup brings back its passwords and the sessions that had not expired then.

@@ -53,7 +53,7 @@ make password ACCOUNT=lider    # asks twice, without showing what you type
 ```
 
 `POST /v1/session` with `{"name":"lider","password":"..."}` logs in, `GET` shows who is logged in and `DELETE` logs
-out. A session lasts 7 days, and changing a password ends that account's sessions. After 10 failed logins from one
+out. A session lasts a year from its last use, so whoever uses it stays logged in, and changing a password ends that account's sessions. After 10 failed logins from one
 address in 15 minutes, that address has to wait. Over plain http, set `COOKIE_SECURE=false`.
 
 ## Control

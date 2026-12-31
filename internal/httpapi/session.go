@@ -20,7 +20,7 @@ const maxBody = 4 << 10
 // Auth checks logins and sessions; *auth.Service has it.
 type Auth interface {
 	Login(ctx context.Context, from netip.Addr, account, password string) (string, error)
-	Account(ctx context.Context, token string) (string, error)
+	Account(ctx context.Context, token string) (account string, renewed bool, err error)
 	Logout(ctx context.Context, token string) error
 }
 
@@ -65,7 +65,11 @@ func (d Deps) requireSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name, err := "", auth.ErrNoSession
 		if c, cookieErr := r.Cookie(d.cookieName()); cookieErr == nil {
-			name, err = d.Auth.Account(r.Context(), c.Value)
+			var renewed bool
+			name, renewed, err = d.Auth.Account(r.Context(), c.Value)
+			if renewed {
+				http.SetCookie(w, d.cookie(c.Value, int(auth.SessionLifetime/time.Second)))
+			}
 		}
 		switch {
 		case errors.Is(err, auth.ErrNoSession):
