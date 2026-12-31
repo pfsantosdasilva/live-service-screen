@@ -55,7 +55,7 @@ func (s *Store) CopyService(ctx context.Context, from string, service worship.Se
 			// Title and Text are stored for an announcement only.
 			items[i] = worship.Change{
 				ID: rand.Text(), New: true, Kind: item.Kind, SongID: item.SongID,
-				Reference: item.Reference, Title: item.Title, Text: item.Text,
+				Reference: item.Reference, Title: item.Title, Text: item.Text, Copied: true,
 			}
 		}
 		if err := replaceItems(ctx, tx, worship.Service{ID: service.ID}, items); err != nil {
@@ -89,7 +89,7 @@ type rowsQuerier interface {
 func readService(ctx context.Context, q rowsQuerier, where string, args ...any) (worship.Service, error) {
 	rows, err := q.QueryContext(ctx, `SELECT s.id, s.title, s.date, s.version, s.updated_at, c.one IS NOT NULL,
 		i.id, i.kind, i.song_id, i.reference, i.title, i.text,
-		so.title, so.lyrics
+		so.title, so.lyrics, so.public_domain
 		FROM services s
 		LEFT JOIN current_service c ON c.service_id = s.id
 		LEFT JOIN service_items i ON i.service_id = s.id
@@ -104,8 +104,10 @@ func readService(ctx context.Context, q rowsQuerier, where string, args ...any) 
 	for rows.Next() {
 		var updated int64
 		var id, kind, songID, reference, own, text, title, lyrics sql.NullString
+		var publicDomain sql.NullBool
 		if err := rows.Scan(&service.ID, &service.Title, &service.Date, &service.Version, &updated, &service.Current,
-			&id, &kind, &songID, &reference, &own, &text, &title, &lyrics); err != nil {
+			&id, &kind, &songID, &reference, &own, &text, &title, &lyrics,
+			&publicDomain); err != nil {
 			return worship.Service{}, fmt.Errorf("reading service: %w", err)
 		}
 		service.UpdatedAt, found = time.Unix(0, updated).UTC(), true
@@ -115,7 +117,7 @@ func readService(ctx context.Context, q rowsQuerier, where string, args ...any) 
 			}
 			service.Items = append(service.Items, worship.Item{
 				ID: id.String, Kind: kind.String, SongID: songID.String, Reference: reference.String,
-				Text: text.String, Title: title.String, Lyrics: lyrics.String,
+				Text: text.String, Title: title.String, Lyrics: lyrics.String, PublicDomain: publicDomain.Bool,
 			})
 		}
 	}
@@ -160,9 +162,9 @@ func (s *Store) UpdateService(ctx context.Context, service worship.Service, item
 }
 
 func replaceItems(ctx context.Context, tx *sql.Tx, current worship.Service, items []worship.Change) error {
-	had := map[string]string{} // id to kind
+	had := map[string]worship.Item{} // by id
 	for _, item := range current.Items {
-		had[item.ID] = item.Kind
+		had[item.ID] = item
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM service_items WHERE service_id = ?", current.ID); err != nil {
 		return fmt.Errorf("removing items: %w", err)
@@ -173,7 +175,7 @@ func replaceItems(ctx context.Context, tx *sql.Tx, current worship.Service, item
 		}
 		if !item.New {
 			// A screen knows an item by its id: it must stay the same sort of thing.
-			switch had[item.ID] {
+			switch had[item.ID].Kind {
 			case item.Kind:
 			case "":
 				return refused("have an unknown id")
@@ -203,6 +205,19 @@ func replaceItems(ctx context.Context, tx *sql.Tx, current worship.Service, item
 		}
 		if err := oneRow(res, refused("name an unknown song")); err != nil {
 			return err
+		}
+		// A song that the item already had may stay, so that an old service can
+		// still be edited. The screens leave it out all the same.
+		if item.Copied || (!item.New && had[item.ID].SongID == item.SongID) {
+			continue
+		}
+		var confirmed bool
+		if err := tx.QueryRowContext(ctx, "SELECT public_domain FROM songs WHERE id = ?", item.SongID).
+			Scan(&confirmed); err != nil {
+			return fmt.Errorf("checking the song: %w", err)
+		}
+		if !confirmed {
+			return worship.ErrNotPublicDomain
 		}
 	}
 	return nil

@@ -38,9 +38,15 @@
 <input id="title" maxlength="200" required autocomplete="off">
 <label for="author">Autor</label>
 <input id="author" maxlength="200" autocomplete="off">
+<label for="translator">Tradutor</label>
+<input id="translator" maxlength="200" autocomplete="off">
 <label for="lyrics">Letra</label>
 <p id="hint" class="hint">Uma linha em branco começa um novo slide. Escreva “Refrão” ou “Verso 1” sozinho em uma linha para dar nome à estrofe. Um “Refrão” sozinho, sem texto abaixo, repete o refrão.</p>
 <textarea id="lyrics" aria-describedby="hint"></textarea>
+<label for="source">Onde foi verificado</label>
+<input id="source" maxlength="200" autocomplete="off">
+<label class="check"><input id="public-domain" type="checkbox" aria-describedby="public-domain-hint"> Confirmo que a letra está em domínio público</label>
+<p id="public-domain-hint" class="hint">No Brasil, o autor E o tradutor precisam ter morrido há mais de 70 anos (conta a partir de 1º de janeiro do ano seguinte à morte). Use o texto antigo, não uma revisão moderna. Sem essa confirmação, a música não aparece nas telas.</p>
 <p id="message" class="message" role="status"></p>
 <div id="conflict" hidden>
 <p class="message">Outra pessoa mudou esta música. O seu texto continua aqui.</p>

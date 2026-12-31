@@ -74,7 +74,9 @@ func TestHistory(t *testing.T) {
 func TestCopyService(t *testing.T) {
 	ctx := context.Background()
 	s := openStore(t, filepath.Join(t.TempDir(), "live.db"))
-	execSQL(t, s, "INSERT INTO songs VALUES ('a', 'A inventada', '', 'um', 1, 0, 'a inventada', 'um')")
+	execSQL(t, s, `INSERT INTO songs
+		(id, title, author, lyrics, public_domain, version, updated_at, search_title, search)
+		VALUES ('a', 'A inventada', '', 'um', 1, 1, 0, 'a inventada', 'um')`)
 	p := worship.New(s)
 	old, err := p.Create(ctx, "Culto", "2026-01-04")
 	if err != nil {

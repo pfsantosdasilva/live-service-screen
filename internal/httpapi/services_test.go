@@ -46,12 +46,15 @@ type serviceAnswer struct {
 		Announcement *worship.Announcement
 		Title        string
 		Slides       int
+		PublicDomain *bool `json:"public_domain"`
 	}
 }
 
 func (s controlServer) song(t *testing.T, title, lyrics string) string {
 	t.Helper()
-	body, _ := json.Marshal(map[string]string{"title": title, "author": "", "lyrics": lyrics})
+	body, _ := json.Marshal(map[string]any{
+		"title": title, "author": "Autoria inventada", "source": "fonte inventada", "lyrics": lyrics, "public_domain": true,
+	})
 	res := s.send("POST", "/v1/songs", string(body), nil)
 	expect(t, res, 201, `"id":`)
 	var got struct{ ID string }
@@ -170,7 +173,7 @@ func TestServiceChangesWhileOnScreen(t *testing.T) {
 	}
 
 	// The slide on screen no longer exists.
-	expect(t, s.send("PUT", "/v1/songs/"+a, `{"version":1,"title":"A","author":"","lyrics":"curta"}`, nil), 200, "")
+	expect(t, s.send("PUT", "/v1/songs/"+a, `{"version":1,"title":"A","author":"b","source":"c","lyrics":"curta","public_domain":true}`, nil), 200, "")
 	s.check(t, "next", y, 0, "b um")
 	s.check(t, "previous", x, 0, "curta")
 

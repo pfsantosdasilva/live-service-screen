@@ -48,7 +48,11 @@ const app = {
       services_full: "Há cultos demais guardados. Exclua um antes.",
       lyrics_too_large: "A letra é grande demais (o limite é 20 KB).",
       invalid_title: "Confira o título: ele é obrigatório, em uma só linha e não muito longo.",
-      invalid_author: "Confira o autor: uma só linha, não muito longa.",
+      invalid_author: "Confira o autor: uma só linha, não muito longa. Para confirmar o domínio público, ele é obrigatório.",
+      invalid_translator: "Confira o tradutor: uma só linha, não muito longa.",
+      invalid_source:
+        "Confira onde foi verificado: uma só linha, não muito longa. Para confirmar o domínio público, é obrigatório.",
+      song_not_public_domain: "Só entra no culto música confirmada como domínio público. Confira em Músicas.",
       invalid_lyrics: "Confira a letra: há algo nela que não pode ser usado.",
       invalid_date: "Confira a data.",
       invalid_items: "Confira os itens do culto (o limite é 50). Uma das músicas pode ter sido apagada.",

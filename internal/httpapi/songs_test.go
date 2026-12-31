@@ -46,7 +46,7 @@ func TestSongFlow(t *testing.T) {
 
 	expect(t, s.send("GET", path, "", nil), 200, `"title":"Hino inventado"`)
 	expect(t, s.send("GET", "/v1/songs?q=GRACA&limit=1", "", nil), 200,
-		`{"songs":[{"id":"`+id+`","title":"Hino inventado","author":"","version":1}],"more":false}`)
+		`{"songs":[{"id":"`+id+`","title":"Hino inventado","author":"","version":1,"public_domain":false}],"more":false}`)
 	expect(t, s.send("PUT", path, `{"version":1,"title":"Novo","author":"x","lyrics":"outra"}`, nil), 200, `"version":2`)
 	expect(t, s.send("PUT", path, `{"version":1,"title":"Velho","author":"","lyrics":"y"}`, nil), 409,
 		`"song":{"id":"`+id+`","title":"Novo"`)

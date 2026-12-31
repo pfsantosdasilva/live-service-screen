@@ -68,12 +68,17 @@ type itemBody struct {
 	Announcement *worship.Announcement `json:"announcement,omitempty"`
 	Title        string                `json:"title"`
 	Slides       int                   `json:"slides"`
+	// Of a song only. False means that the screens leave the item out.
+	PublicDomain *bool `json:"public_domain,omitempty"`
 }
 
 func newServiceBody(s worship.Service) serviceBody {
 	items := make([]itemBody, 0, len(s.Items))
 	for _, i := range s.Items {
 		item := itemBody{ID: i.ID, Kind: i.Kind, SongID: i.SongID, Reference: i.Reference, Title: i.Title, Slides: len(i.Slides)}
+		if i.Kind == worship.KindSong {
+			item.PublicDomain = &i.PublicDomain
+		}
 		if i.Kind == worship.KindAnnouncement {
 			item.Announcement = &worship.Announcement{Title: i.Title, Text: i.Text}
 		}
@@ -285,6 +290,9 @@ func (d Deps) serviceError(w http.ResponseWriter, r *http.Request, doing string,
 	switch {
 	case errors.As(err, &input):
 		writeError(w, http.StatusBadRequest, "invalid_"+input.Field, sentence(input.Error()))
+	case errors.Is(err, worship.ErrNotPublicDomain):
+		writeError(w, http.StatusBadRequest, "song_not_public_domain",
+			"A song that is not confirmed as public domain cannot be added to a service")
 	case errors.Is(err, worship.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "Service not found")
 	case errors.Is(err, worship.ErrFull):

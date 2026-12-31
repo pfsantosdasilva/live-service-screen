@@ -144,7 +144,7 @@ func TestLocalModeEndToEnd(t *testing.T) {
 	online, stopOnline := start(t, onlineCfg)
 
 	var song, service struct{ ID string }
-	online.ask("POST", "/v1/songs", `{"title":"Exemplo","author":"","lyrics":"um\n\ndois\n\ntrês\n\nquatro"}`, &song)
+	online.ask("POST", "/v1/songs", `{"title":"Exemplo","author":"Autoria inventada","source":"fonte inventada","public_domain":true,"lyrics":"um\n\ndois\n\ntrês\n\nquatro"}`, &song)
 	online.ask("POST", "/v1/services", `{"title":"Culto","date":"2026-01-04"}`, &service)
 	online.ask("PUT", "/v1/services/"+service.ID, `{"version":1,"title":"Culto","date":"2026-01-04","items":[{"song_id":"`+song.ID+`"}]}`, nil)
 	online.ask("PUT", "/v1/services/current", `{"id":"`+service.ID+`"}`, nil)

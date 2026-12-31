@@ -22,7 +22,8 @@ const (
 	maxSongs     = 100
 )
 
-// songRoutes adds /v1/songs. Reading needs a login too: lyrics are copyrighted.
+// songRoutes adds /v1/songs. Reading needs a login too: the lyrics of a song
+// that is not confirmed as public domain may be copyrighted.
 func (d Deps) songRoutes(mux *http.ServeMux) {
 	read := func(pattern string, h http.HandlerFunc) {
 		mux.Handle(pattern, noStore(d.requireSession(h)))
@@ -49,17 +50,22 @@ func (d Deps) songRoutes(mux *http.ServeMux) {
 }
 
 type songBody struct {
-	ID        string          `json:"id"`
-	Title     string          `json:"title"`
-	Author    string          `json:"author"`
-	Lyrics    string          `json:"lyrics"`
-	Version   int64           `json:"version"`
-	UpdatedAt time.Time       `json:"updated_at"`
-	Slides    []control.Slide `json:"slides"`
+	ID           string          `json:"id"`
+	Title        string          `json:"title"`
+	Author       string          `json:"author"`
+	Translator   string          `json:"translator"`
+	Source       string          `json:"source"`
+	Lyrics       string          `json:"lyrics"`
+	PublicDomain bool            `json:"public_domain"`
+	Version      int64           `json:"version"`
+	UpdatedAt    time.Time       `json:"updated_at"`
+	Slides       []control.Slide `json:"slides"`
 }
 
 func newSongBody(s library.Song, slides []control.Slide) songBody {
-	return songBody{s.ID, s.Title, s.Author, s.Lyrics, s.Version, s.UpdatedAt, slides}
+	return songBody{
+		s.ID, s.Title, s.Author, s.Translator, s.Source, s.Lyrics, s.PublicDomain, s.Version, s.UpdatedAt, slides,
+	}
 }
 
 func (d Deps) listSongs(w http.ResponseWriter, r *http.Request) {
@@ -98,21 +104,38 @@ func (d Deps) showSong(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, newSongBody(song, slides))
 }
 
-func (d Deps) createSong(w http.ResponseWriter, r *http.Request) {
-	const shape = `{"title": "...", "author": "...", "lyrics": "..."}`
-	var body struct {
-		Title  *string `json:"title"`
-		Author *string `json:"author"`
-		Lyrics *string `json:"lyrics"`
+// songFields is the song in a request. What is absent of the optional fields
+// is empty: a song is not confirmed unless the request says so.
+type songFields struct {
+	Title        *string `json:"title"`
+	Author       *string `json:"author"`
+	Translator   string  `json:"translator"`
+	Source       string  `json:"source"`
+	Lyrics       *string `json:"lyrics"`
+	PublicDomain bool    `json:"public_domain"`
+}
+
+func (f songFields) complete() bool { return f.Title != nil && f.Author != nil && f.Lyrics != nil }
+
+// fields is only for a complete request.
+func (f songFields) fields() library.Fields {
+	return library.Fields{
+		Title: *f.Title, Author: *f.Author, Translator: f.Translator, Source: f.Source,
+		Lyrics: *f.Lyrics, PublicDomain: f.PublicDomain,
 	}
+}
+
+func (d Deps) createSong(w http.ResponseWriter, r *http.Request) {
+	const shape = `{"title": "...", "author": "...", "translator": "...", "source": "...", "lyrics": "...", "public_domain": false}`
+	var body songFields
 	if !readJSONUpTo(w, r, &body, shape, maxSongBody) {
 		return
 	}
-	if body.Title == nil || body.Author == nil || body.Lyrics == nil {
+	if !body.complete() {
 		writeInvalidBody(w, shape)
 		return
 	}
-	song, slides, err := d.Songs.Create(r.Context(), *body.Title, *body.Author, *body.Lyrics)
+	song, slides, err := d.Songs.Create(r.Context(), body.fields())
 	if err != nil {
 		d.songError(w, r, "saving a song", err)
 		return
@@ -123,22 +146,19 @@ func (d Deps) createSong(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) updateSong(w http.ResponseWriter, r *http.Request) {
-	const shape = `{"version": N, "title": "...", "author": "...", "lyrics": "..."}`
+	const shape = `{"version": N, "title": "...", "author": "...", "translator": "...", "source": "...", "lyrics": "...", "public_domain": false}`
 	var body struct {
-		Version *int64  `json:"version"`
-		Title   *string `json:"title"`
-		Author  *string `json:"author"`
-		Lyrics  *string `json:"lyrics"`
+		Version *int64 `json:"version"`
+		songFields
 	}
 	if !readJSONUpTo(w, r, &body, shape, maxSongBody) {
 		return
 	}
-	if body.Version == nil || body.Title == nil || body.Author == nil || body.Lyrics == nil {
+	if body.Version == nil || !body.complete() {
 		writeInvalidBody(w, shape)
 		return
 	}
-	song, slides, err := d.Songs.Update(r.Context(), r.PathValue("id"), *body.Version,
-		*body.Title, *body.Author, *body.Lyrics)
+	song, slides, err := d.Songs.Update(r.Context(), r.PathValue("id"), *body.Version, body.fields())
 	switch {
 	case errors.Is(err, library.ErrStale):
 		// With the current song, so that the editor can show what changed.

@@ -9,6 +9,9 @@
   const title = byId("title");
   const author = byId("author");
   const lyrics = byId("lyrics");
+  const translator = byId("translator");
+  const source = byId("source");
+  const publicDomain = byId("public-domain");
   const message = byId("message");
   const conflict = byId("conflict");
   const preview = byId("preview");
@@ -16,7 +19,14 @@
   let song = null; // the one in the editor: {id, version, saved, theirs}
   let previews = 0;
 
-  const values = () => ({ title: title.value, author: author.value, lyrics: lyrics.value });
+  const values = () => ({
+    title: title.value,
+    author: author.value,
+    translator: translator.value,
+    source: source.value,
+    lyrics: lyrics.value,
+    public_domain: publicDomain.checked,
+  });
   const dirty = () => song !== null && JSON.stringify(values()) !== song.saved;
   const discard = () => !dirty() || confirm("Há alterações não salvas. Descartar?");
 
@@ -32,6 +42,7 @@
       const li = element("li");
       const button = element("button", found.title, "row");
       if (found.author) button.append(element("small", found.author));
+      if (!found.public_domain) button.append(element("small", "Não confirmada: não aparece nas telas", "message"));
       button.addEventListener("click", () => open(found.id));
       li.append(button);
       return li;
@@ -46,16 +57,19 @@
     left: close,
   });
 
-  function fill({ title: t, author: a, lyrics: l }) {
-    title.value = t;
-    author.value = a;
-    lyrics.value = l;
+  function fill(saved) {
+    title.value = saved.title;
+    author.value = saved.author;
+    translator.value = saved.translator;
+    source.value = saved.source;
+    lyrics.value = saved.lyrics;
+    publicDomain.checked = saved.public_domain;
   }
 
   // show puts a saved song, or an empty one, into the editor.
   function show(saved) {
     song = { id: saved?.id, version: saved?.version };
-    fill(saved || { title: "", author: "", lyrics: "" });
+    fill(saved || { title: "", author: "", translator: "", source: "", lyrics: "", public_domain: false });
     song.saved = JSON.stringify(values());
     byId("edit-heading").textContent = saved ? "Editar música" : "Nova música";
     byId("remove").hidden = !saved;
