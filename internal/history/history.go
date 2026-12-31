@@ -33,16 +33,16 @@ var churchZone = func() *time.Location {
 // Entry is one item of a service, shown on one day. It holds copies of the
 // words that name them, so that it outlives the service and the song.
 type Entry struct {
-	Day          string // YYYY-MM-DD where the church is
-	ServiceID    string
-	ServiceTitle string
-	ServiceDate  string
-	ItemID       string
-	Kind         string
-	Title        string
-	SongID       string
-	Reference    string
-	ShownAt      time.Time // the first time that day
+	Day          string    `json:"day"` // YYYY-MM-DD where the church is
+	ServiceID    string    `json:"service_id"`
+	ServiceTitle string    `json:"service_title"`
+	ServiceDate  string    `json:"service_date"`
+	ItemID       string    `json:"item_id"`
+	Kind         string    `json:"kind"`
+	Title        string    `json:"title"`
+	SongID       string    `json:"song_id,omitempty"`
+	Reference    string    `json:"reference,omitempty"`
+	ShownAt      time.Time `json:"shown_at"` // the first time that day
 }
 
 // Service is what was shown of one service on one day.
@@ -68,6 +68,9 @@ type Store interface {
 	// AddHistory keeps the entry unless that item of that service already has
 	// one for the day, and removes the days before keepFrom.
 	AddHistory(ctx context.Context, e Entry, keepFrom string) error
+	// AddHistoryBatch does the same for many entries, all or nothing, and
+	// returns how many were new.
+	AddHistoryBatch(ctx context.Context, entries []Entry, keepFrom string) (int, error)
 	// ListHistory returns the newest days first.
 	ListHistory(ctx context.Context, limit, offset int) ([]Service, error)
 }
@@ -131,8 +134,7 @@ func (r *Recorder) write(ctx context.Context) {
 func (r *Recorder) add(ctx context.Context, e Entry) error {
 	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
-	keepFrom := e.ShownAt.In(churchZone).AddDate(-keepYears, 0, 0).Format(time.DateOnly)
-	return r.store.AddHistory(ctx, e, keepFrom)
+	return r.store.AddHistory(ctx, e, keepFrom(e.ShownAt))
 }
 
 // Close stops taking entries and writes the queued ones, until ctx is done.

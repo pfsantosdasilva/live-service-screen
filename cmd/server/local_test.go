@@ -131,10 +131,40 @@ func freeAddr(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-// A church laptop copies an online server, goes on without it, and follows it
-// again when it is back.
+// shown counts the items with that title in the history of a server.
+func (b browser) shown(title string) int {
+	b.t.Helper()
+	var answer struct {
+		History []struct{ Items []struct{ Title string } }
+	}
+	if code := b.ask("GET", "/v1/history", "", &answer); code != http.StatusOK {
+		b.t.Fatalf("history = %d", code)
+	}
+	n := 0
+	for _, service := range answer.History {
+		for _, item := range service.Items {
+			if item.Title == title {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func (b browser) goTo(item string, slide int) {
+	b.t.Helper()
+	body, _ := json.Marshal(map[string]any{"version": b.state().Version, "item": item, "slide": slide})
+	if code := b.ask("POST", "/v1/control/goto", string(body), nil); code != http.StatusOK {
+		b.t.Fatalf("goto = %d", code)
+	}
+}
+
+// A church laptop copies an online server, goes on without it, follows it
+// again when it is back, and sends it what was shown meanwhile.
 func TestLocalModeEndToEnd(t *testing.T) {
 	token := strings.Repeat("x", 32)
+	historyInterval = 100 * time.Millisecond
+	t.Cleanup(func() { historyInterval = 0 })
 	kvAddr, stopKV, err := startKV(t.Context(), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +176,7 @@ func TestLocalModeEndToEnd(t *testing.T) {
 	var song, service struct{ ID string }
 	online.ask("POST", "/v1/songs", `{"title":"Exemplo","author":"Autoria inventada","source":"fonte inventada","public_domain":true,"lyrics":"um\n\ndois\n\ntrês\n\nquatro"}`, &song)
 	online.ask("POST", "/v1/services", `{"title":"Culto","date":"2026-01-04"}`, &service)
-	online.ask("PUT", "/v1/services/"+service.ID, `{"version":1,"title":"Culto","date":"2026-01-04","items":[{"song_id":"`+song.ID+`"}]}`, nil)
+	online.ask("PUT", "/v1/services/"+service.ID, `{"version":1,"title":"Culto","date":"2026-01-04","items":[{"song_id":"`+song.ID+`"},{"announcement":{"title":"Aviso","text":"recado"}}]}`, nil)
 	online.ask("PUT", "/v1/services/current", `{"id":"`+service.ID+`"}`, nil)
 	online.next()
 
@@ -157,7 +187,12 @@ func TestLocalModeEndToEnd(t *testing.T) {
 	laptop, stopLaptop := start(t, laptopCfg)
 	laptop.waitFor("um")
 	// The copy runs beside the mirror: wait for the order too.
-	var view struct{ Order struct{ Service string } }
+	var view struct {
+		Order struct {
+			Service string
+			Items   []struct{ ID string }
+		}
+	}
 	for deadline := time.Now().Add(10 * time.Second); view.Order.Service != service.ID; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the library was not copied")
@@ -168,7 +203,14 @@ func TestLocalModeEndToEnd(t *testing.T) {
 		t.Fatalf("the laptop serves a snapshot: %d", code)
 	}
 
+	// What the mirror puts on the screen is the history of the online server.
+	if n := laptop.shown("Exemplo"); n != 0 {
+		t.Fatalf("the laptop recorded a mirrored slide %d times", n)
+	}
+
 	stopOnline()
+	laptop.goTo(view.Order.Items[1].ID, 0) // only ever shown without internet
+	laptop.goTo(view.Order.Items[0].ID, 0)
 	if s := laptop.next(); s.Text != "dois" {
 		t.Fatalf("without internet, next shows %q", s.Text)
 	}
@@ -183,6 +225,12 @@ func TestLocalModeEndToEnd(t *testing.T) {
 	if got := laptop.state().Text; got != "dois" {
 		t.Fatalf("the reconnect undid the slide chosen here: %q", got)
 	}
+	// What was shown offline arrives, and what the server had stays as it was.
+	for deadline := time.Now().Add(10 * time.Second); online.shown("Aviso") == 0; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the history did not arrive")
+		}
+	}
 	online.next()
 	online.next()
 	laptop.waitFor("três")
@@ -190,8 +238,16 @@ func TestLocalModeEndToEnd(t *testing.T) {
 	// The laptop stops cleanly and, with no internet, starts from its copy.
 	stopLaptop()
 	laptopCfg.UpstreamURL = "http://" + freeAddr(t)
-	laptop, _ = start(t, laptopCfg)
+	laptop, stopLaptop = start(t, laptopCfg)
 	if s := laptop.next(); s.Text != "um" {
 		t.Fatalf("from the last copy, next shows %q", s.Text)
+	}
+	// A restart of the laptop sends nothing twice.
+	stopLaptop()
+	start(t, laptopCfg)
+	for _, title := range []string{"Aviso", "Exemplo"} {
+		if n := online.shown(title); n != 1 {
+			t.Errorf("%q is %d times in the online history", title, n)
+		}
 	}
 }

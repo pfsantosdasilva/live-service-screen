@@ -23,7 +23,7 @@ func openStore(t *testing.T, path string) *Store {
 }
 
 func files(sql ...string) fstest.MapFS {
-	names := []string{"0001_one.sql", "0002_two.sql", "0003_three.sql", "0004_four.sql", "0005_five.sql", "0006_six.sql", "0007_seven.sql", "0008_eight.sql", "0009_nine.sql", "0010_ten.sql"}
+	names := []string{"0001_one.sql", "0002_two.sql", "0003_three.sql", "0004_four.sql", "0005_five.sql", "0006_six.sql", "0007_seven.sql", "0008_eight.sql", "0009_nine.sql", "0010_ten.sql", "0011_eleven.sql"}
 	m := fstest.MapFS{}
 	for i, s := range sql {
 		m[names[i]] = &fstest.MapFile{Data: []byte(s)}
@@ -58,7 +58,7 @@ func TestOpenMigratesOnce(t *testing.T) {
 
 	s := openStore(t, path)
 	first := queryStrings(t, s, applied)
-	if len(first) != 9 || !strings.HasPrefix(first[0], "1 application_id ") {
+	if len(first) != 10 || !strings.HasPrefix(first[0], "1 application_id ") {
 		t.Fatalf("applied = %q", first)
 	}
 	if got := queryStrings(t, s, "PRAGMA application_id"); !slices.Equal(got, []string{"1279874629"}) {
@@ -120,7 +120,7 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 
 func TestNewerDatabaseIsRefused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "live.db")
-	s, err := open(context.Background(), path, files("SELECT 1;", "SELECT 2;", "SELECT 3;", "SELECT 4;", "SELECT 5;", "SELECT 6;", "SELECT 7;", "SELECT 8;", "SELECT 9;", "SELECT 10;"))
+	s, err := open(context.Background(), path, files("SELECT 1;", "SELECT 2;", "SELECT 3;", "SELECT 4;", "SELECT 5;", "SELECT 6;", "SELECT 7;", "SELECT 8;", "SELECT 9;", "SELECT 10;", "SELECT 11;"))
 	if err != nil {
 		t.Fatal(err)
 	}

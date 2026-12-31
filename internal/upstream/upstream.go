@@ -1,5 +1,6 @@
-// Package upstream keeps a church laptop as the online server is, while there
-// is internet: it copies the library and follows the slide on the screens.
+// Package upstream keeps a church laptop and the online server alike, while
+// there is internet: it copies the library, follows the slide on the screens and
+// sends what was shown on the laptop alone.
 package upstream
 
 import (
@@ -17,12 +18,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pfsantosdasilva/live-service-screen/internal/history"
 	"github.com/pfsantosdasilva/live-service-screen/internal/live"
 	"github.com/pfsantosdasilva/live-service-screen/internal/replica"
 )
 
 const (
-	defaultInterval = 15 * time.Second
+	defaultInterval        = 15 * time.Second
+	defaultHistoryInterval = 30 * time.Second
 	// The server pings every 15 s.
 	defaultSilence = 40 * time.Second
 
@@ -32,6 +35,9 @@ const (
 
 	headerTimeout   = 10 * time.Second
 	snapshotTimeout = time.Minute
+	historyTimeout  = 30 * time.Second
+	// A receipt is a few numbers.
+	maxReceiptLen = 1 << 10
 	// A state is at most about 7 KiB.
 	maxEventLen = 16 << 10
 	// A leader tapping at the same moment wins a few rounds at most.
@@ -50,6 +56,12 @@ type Screen interface {
 	SetIf(ctx context.Context, expected int64, s live.State) (live.State, error)
 }
 
+// History is what was shown here and is still to be sent; *store.Store has it.
+type History interface {
+	UnsentHistory(ctx context.Context, limit int) ([]history.Entry, int64, error)
+	HistorySent(ctx context.Context, last int64) error
+}
+
 // Options configures a Client. A duration that is zero takes its default.
 type Options struct {
 	URL                string // scheme and host of the online server
@@ -58,11 +70,14 @@ type Options struct {
 	AccessClientSecret string
 	Copy               Copy
 	Screen             Screen
+	History            History // nil sends nothing
 	Logger             *slog.Logger
 
 	Interval   time.Duration // between two looks for changes in the library
 	Silence    time.Duration // after which the stream is taken as dead
 	MinBackoff time.Duration // of the stream
+
+	HistoryInterval time.Duration // between two looks for history to send
 }
 
 // Client follows the online server.
@@ -90,6 +105,9 @@ func New(o Options) *Client {
 	if o.MinBackoff == 0 {
 		o.MinBackoff = streamMinBackoff
 	}
+	if o.HistoryInterval == 0 {
+		o.HistoryInterval = defaultHistoryInterval
+	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = headerTimeout
 	return &Client{o: o, http: &http.Client{
@@ -99,12 +117,15 @@ func New(o Options) *Client {
 	}}
 }
 
-// Run copies and mirrors until ctx is done. It must be called only once.
+// Run copies, mirrors and sends until ctx is done. It must be called only once.
 func (c *Client) Run(ctx context.Context) {
 	defer c.http.CloseIdleConnections()
 	var wg sync.WaitGroup
 	wg.Go(func() { c.copyLoop(ctx) })
 	wg.Go(func() { c.mirrorLoop(ctx) })
+	if c.o.History != nil {
+		wg.Go(func() { c.historyLoop(ctx) })
+	}
 	wg.Wait()
 }
 
@@ -344,9 +365,15 @@ func (c *Client) take(ctx context.Context, data string) error {
 	return live.ErrStale
 }
 
-// get asks the online server. The Access token goes with every request.
+// get asks the online server.
 func (c *Client) get(ctx context.Context, path string, header http.Header) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.o.URL+path, nil)
+	return c.send(ctx, http.MethodGet, path, header, nil)
+}
+
+// send makes one request. The Access token goes with every one.
+func (c *Client) send(ctx context.Context, method, path string, header http.Header, body io.Reader,
+) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.o.URL+path, body)
 	if err != nil {
 		return nil, fmt.Errorf("building the request: %w", err)
 	}

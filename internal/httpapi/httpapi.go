@@ -54,8 +54,8 @@ type Deps struct {
 	// History serves /v1/history; without it or Auth there is no such route.
 	History *history.Recorder
 
-	// Replica and SyncToken serve the snapshot of the library; without both
-	// there is no such route.
+	// Replica and SyncToken serve the snapshot of the library, and History and
+	// SyncToken take what a laptop showed; without both there is no such route.
 	Replica   Replica
 	SyncToken string
 
@@ -91,7 +91,7 @@ func New(d Deps) http.Handler {
 	if d.Live != nil {
 		get("/v1/live/stream", d.stream())
 	}
-	if d.Replica != nil && d.SyncToken != "" {
+	if d.SyncToken != "" {
 		d.syncRoutes(mux)
 	}
 	if d.Auth != nil {

@@ -38,6 +38,10 @@ func (f *fakeStore) AddHistory(ctx context.Context, e Entry, keepFrom string) er
 	return nil
 }
 
+func (f *fakeStore) AddHistoryBatch(_ context.Context, entries []Entry, _ string) (int, error) {
+	return len(entries), nil
+}
+
 func (f *fakeStore) ListHistory(context.Context, int, int) ([]Service, error) { return nil, nil }
 
 type logBuffer struct {
