@@ -2,9 +2,11 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -18,7 +20,19 @@ type Config struct {
 
 	CookieSecure        bool // false only for plain HTTP
 	TrustCFConnectingIP bool // take the client address from CF-Connecting-IP
+
+	// SyncToken is what a church laptop presents to copy the library: served
+	// with it online, sent with it in local mode.
+	SyncToken string
+	// UpstreamURL is the online server to copy. Set, it means local mode.
+	UpstreamURL string
+	// The Cloudflare Access service token, if the upstream is behind Access.
+	CFAccessClientID     string
+	CFAccessClientSecret string
 }
+
+// MinSyncTokenLen is the shortest SYNC_TOKEN accepted, in bytes.
+const MinSyncTokenLen = 32
 
 // Load reads settings through getenv (os.Getenv in production). An unset value
 // gets its default; an invalid one is an error, so the server never starts
@@ -50,7 +64,52 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 		cfg.DBPath = v
 	}
+	if err := upstreamSettings(getenv, &cfg); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+// upstreamSettings reads the settings of the copy between servers. No error
+// repeats a value: they are secrets, or may hold one.
+func upstreamSettings(getenv func(string) string, cfg *Config) error {
+	for name, v := range map[string]*string{
+		"SYNC_TOKEN":              &cfg.SyncToken,
+		"CF_ACCESS_CLIENT_ID":     &cfg.CFAccessClientID,
+		"CF_ACCESS_CLIENT_SECRET": &cfg.CFAccessClientSecret,
+	} {
+		*v = getenv(name)
+		// They travel in HTTP headers.
+		if strings.ContainsFunc(*v, func(r rune) bool { return r <= ' ' || r > '~' }) {
+			return fmt.Errorf("%s: only printable ASCII with no spaces", name)
+		}
+	}
+	if cfg.SyncToken != "" && len(cfg.SyncToken) < MinSyncTokenLen {
+		return fmt.Errorf("SYNC_TOKEN: shorter than %d bytes", MinSyncTokenLen)
+	}
+	if (cfg.CFAccessClientID == "") != (cfg.CFAccessClientSecret == "") {
+		return errors.New("CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET: set both or neither")
+	}
+
+	v := getenv("UPSTREAM_URL")
+	if v == "" {
+		return nil
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return errors.New("UPSTREAM_URL: want https://host, with no path, query or user")
+	}
+	ip := net.ParseIP(u.Hostname())
+	loopback := u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())
+	if u.Scheme != "https" && (u.Scheme != "http" || !loopback) {
+		return errors.New("UPSTREAM_URL: must be https; plain http only for a loopback address")
+	}
+	if cfg.SyncToken == "" {
+		return errors.New("SYNC_TOKEN: required with UPSTREAM_URL")
+	}
+	cfg.UpstreamURL = u.Scheme + "://" + u.Host
+	return nil
 }
 
 // KV holds the validated settings of the key-value server.

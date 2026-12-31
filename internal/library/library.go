@@ -232,3 +232,14 @@ func OneLine(field, v string) (string, error) {
 func index(s Song) Index {
 	return Index{Title: fold(s.Title), All: fold(s.Title + "\n" + s.Author + "\n" + s.Lyrics)}
 }
+
+// Adopt checks a song copied from another server, keeping its id, version and
+// time, and returns it as stored with what searches look in.
+func Adopt(s Song) (Song, Index, error) {
+	song, _, err := check(s.Title, s.Author, s.Lyrics)
+	if err != nil {
+		return Song{}, Index{}, err
+	}
+	song.ID, song.Version, song.UpdatedAt = s.ID, s.Version, s.UpdatedAt
+	return song, index(song), nil
+}

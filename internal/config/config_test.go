@@ -51,6 +51,58 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestLoadUpstream(t *testing.T) {
+	token := strings.Repeat("x", 32)
+	local := func(url string) map[string]string {
+		return map[string]string{"UPSTREAM_URL": url, "SYNC_TOKEN": token}
+	}
+	tests := []struct {
+		name    string
+		env     map[string]string
+		wantURL string
+		wantErr string
+	}{
+		{name: "normal mode without a token"},
+		{name: "token online", env: map[string]string{"SYNC_TOKEN": token}},
+		{name: "local mode", env: local("https://culto.example.org"), wantURL: "https://culto.example.org"},
+		{name: "trailing slash", env: local("https://culto.example.org/"), wantURL: "https://culto.example.org"},
+		{name: "http on localhost", env: local("http://localhost:8086"), wantURL: "http://localhost:8086"},
+		{name: "http on a loopback address", env: local("http://127.0.0.1:8086"), wantURL: "http://127.0.0.1:8086"},
+		{name: "http on IPv6 loopback", env: local("http://[::1]:8086"), wantURL: "http://[::1]:8086"},
+		{name: "http elsewhere", env: local("http://culto.example.org"), wantErr: "UPSTREAM_URL"},
+		{name: "http on the network", env: local("http://192.168.0.2"), wantErr: "UPSTREAM_URL"},
+		{name: "another scheme", env: local("ftp://localhost"), wantErr: "UPSTREAM_URL"},
+		{name: "no scheme", env: local("culto.example.org"), wantErr: "UPSTREAM_URL"},
+		{name: "path", env: local("https://culto.example.org/v1"), wantErr: "UPSTREAM_URL"},
+		{name: "query", env: local("https://culto.example.org?a=1"), wantErr: "UPSTREAM_URL"},
+		{name: "user", env: local("https://someone@culto.example.org"), wantErr: "UPSTREAM_URL"},
+		{name: "no token", env: map[string]string{"UPSTREAM_URL": "https://culto.example.org"}, wantErr: "SYNC_TOKEN"},
+		{name: "short token", env: map[string]string{"SYNC_TOKEN": token[1:]}, wantErr: "SYNC_TOKEN"},
+		{name: "token with a space", env: map[string]string{"SYNC_TOKEN": token + " y"}, wantErr: "SYNC_TOKEN"},
+		{name: "half an Access token", env: map[string]string{"CF_ACCESS_CLIENT_ID": "test-id"}, wantErr: "CF_ACCESS"},
+		{name: "other half", env: map[string]string{"CF_ACCESS_CLIENT_SECRET": "test-value"}, wantErr: "CF_ACCESS"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Load(func(k string) string { return tt.env[k] })
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want one naming %s", err, tt.wantErr)
+				}
+				for _, v := range tt.env {
+					if strings.Contains(err.Error(), v) {
+						t.Fatalf("the error repeats a value: %v", err)
+					}
+				}
+				return
+			}
+			if err != nil || got.UpstreamURL != tt.wantURL || got.SyncToken != tt.env["SYNC_TOKEN"] {
+				t.Fatalf("got %+v, %v", got, err)
+			}
+		})
+	}
+}
+
 func TestLoadKV(t *testing.T) {
 	tests := []struct {
 		name    string

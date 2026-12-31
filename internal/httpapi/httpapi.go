@@ -53,6 +53,15 @@ type Deps struct {
 
 	// History serves /v1/history; without it or Auth there is no such route.
 	History *history.Recorder
+
+	// Replica and SyncToken serve the snapshot of the library; without both
+	// there is no such route.
+	Replica   Replica
+	SyncToken string
+
+	// ReadOnlyLibrary refuses changes to songs and services, as on a church
+	// laptop, where the next snapshot would replace them.
+	ReadOnlyLibrary bool
 }
 
 // New returns the handler for the whole server.
@@ -81,6 +90,9 @@ func New(d Deps) http.Handler {
 	get("/readyz", d.ready)
 	if d.Live != nil {
 		get("/v1/live/stream", d.stream())
+	}
+	if d.Replica != nil && d.SyncToken != "" {
+		d.syncRoutes(mux)
 	}
 	if d.Auth != nil {
 		d.sessionRoutes(mux)
@@ -144,6 +156,18 @@ func runCheck(ctx context.Context, c Check, timeout time.Duration) error {
 		return err
 	case <-ctx.Done():
 		return fmt.Errorf("check did not finish: %w", ctx.Err())
+	}
+}
+
+// editsLibrary guards a route that changes songs or services. Choosing the
+// current service is not one: it must work without internet.
+func (d Deps) editsLibrary(next http.HandlerFunc) http.HandlerFunc {
+	if !d.ReadOnlyLibrary {
+		return next
+	}
+	return func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusConflict, "local_read_only",
+			"Songs and services are changed on the online site, not on this computer")
 	}
 }
 

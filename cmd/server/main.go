@@ -22,10 +22,12 @@ import (
 	"github.com/pfsantosdasilva/live-service-screen/internal/control"
 	"github.com/pfsantosdasilva/live-service-screen/internal/history"
 	"github.com/pfsantosdasilva/live-service-screen/internal/httpapi"
+	"github.com/pfsantosdasilva/live-service-screen/internal/kv"
 	"github.com/pfsantosdasilva/live-service-screen/internal/kvclient"
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
 	"github.com/pfsantosdasilva/live-service-screen/internal/live"
 	"github.com/pfsantosdasilva/live-service-screen/internal/store"
+	"github.com/pfsantosdasilva/live-service-screen/internal/upstream"
 	"github.com/pfsantosdasilva/live-service-screen/internal/worship"
 )
 
@@ -197,6 +199,20 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 	// Deferred, so it runs after the server has shut down.
 	defer func() { err = errors.Join(err, db.Close()) }()
 
+	// A church laptop runs one program: the key-value server is inside it, on a
+	// port only it knows.
+	local := cfg.UpstreamURL != ""
+	kvAddr := cfg.KVAddr
+	if local {
+		addr, stopKV, err := startKV(ctx, log)
+		if err != nil {
+			return err
+		}
+		// Deferred before the client's, so it stops after the client is closed.
+		defer stopKV()
+		kvAddr = addr
+	}
+
 	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.Addr)
 	if err != nil {
 		return fmt.Errorf("listening on %s: %w", cfg.Addr, err)
@@ -205,7 +221,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 
 	// Neither the client nor the hub needs the key-value server to be up: the
 	// server starts without it and catches up when it appears.
-	kv := kvclient.New(kvclient.Options{Addr: cfg.KVAddr})
+	kv := kvclient.New(kvclient.Options{Addr: kvAddr})
 	hub := live.NewHub(kv, log)
 	hubCtx, stopHub := context.WithCancel(ctx)
 	var wg sync.WaitGroup
@@ -225,7 +241,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 	}()
 
 	services := worship.New(db)
-	h := httpapi.New(httpapi.Deps{
+	deps := httpapi.Deps{
 		Logger:  log,
 		Checks:  []httpapi.Check{{Name: "database", Run: db.Ping}, {Name: "kv", Run: kv.Ping}},
 		Live:    hub,
@@ -239,8 +255,51 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		Songs:    library.New(db),
 		Services: services,
 		History:  shown,
-	})
+	}
+	if local {
+		deps.ReadOnlyLibrary = true
+		// Nothing waits for the online server: the last copy is served at once.
+		syncCtx, stopSync := context.WithCancel(ctx)
+		var syncing sync.WaitGroup
+		client := upstream.New(upstream.Options{
+			URL: cfg.UpstreamURL, Token: cfg.SyncToken,
+			AccessClientID: cfg.CFAccessClientID, AccessClientSecret: cfg.CFAccessClientSecret,
+			Copy: db, Screen: hub, Logger: log,
+		})
+		syncing.Go(func() { client.Run(syncCtx) })
+		// Deferred last, so it stops before what it writes to.
+		defer func() {
+			stopSync()
+			syncing.Wait()
+		}()
+	} else {
+		deps.Replica, deps.SyncToken = db, cfg.SyncToken
+	}
+	h := httpapi.New(deps)
 	return serve(ctx, newServer(h, log), ln, shutdownTimeout)
+}
+
+// startKV serves the key-value store inside this process, on a loopback port
+// picked by the system. It outlives ctx: stop ends it.
+func startKV(ctx context.Context, log *slog.Logger) (addr string, stop func(), err error) {
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", nil, fmt.Errorf("starting the key-value server: %w", err)
+	}
+	server := kv.NewServer(kv.NewStore(kv.StoreOptions{}),
+		kv.ServerOptions{Logger: log, ShutdownTimeout: time.Second})
+	kvCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := server.Serve(kvCtx, ln); err != nil {
+			log.Error("the key-value server stopped", "error", err)
+		}
+	}()
+	return ln.Addr().String(), func() {
+		cancel()
+		<-done
+	}, nil
 }
 
 func newServer(h http.Handler, log *slog.Logger) *http.Server {

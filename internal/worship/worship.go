@@ -310,6 +310,44 @@ func withSlides(s Service) (Service, error) {
 	return s, nil
 }
 
+// Adopt checks a service copied from another server, keeping its ids, version
+// and time, and returns it with the items to store.
+func Adopt(s Service) (Service, []Change, error) {
+	service, err := check(s.Title, s.Date)
+	if err != nil {
+		return Service{}, nil, err
+	}
+	service.ID, service.Version, service.UpdatedAt = s.ID, s.Version, s.UpdatedAt
+	if len(s.Items) > MaxItems {
+		return Service{}, nil, &library.InputError{Field: "items", Reason: fmt.Sprintf("are more than %d", MaxItems)}
+	}
+	changes := make([]Change, len(s.Items))
+	seen := map[string]bool{}
+	for i, item := range s.Items {
+		e := Entry{ID: item.ID}
+		switch item.Kind {
+		case KindSong:
+			e.SongID = item.SongID
+		case KindBible:
+			e.Reference = item.Reference
+		case KindAnnouncement:
+			e.Announcement = &Announcement{Title: item.Title, Text: item.Text}
+		}
+		// An unknown kind names nothing, which changeOf refuses.
+		change, err := changeOf(e, i+1)
+		if err != nil {
+			return Service{}, nil, err
+		}
+		if item.ID == "" || seen[item.ID] {
+			return Service{}, nil, &library.InputError{Field: "items", Reason: fmt.Sprintf("repeat or lack an id at position %d", i+1)}
+		}
+		seen[item.ID] = true
+		change.New = true
+		changes[i] = change
+	}
+	return service, changes, nil
+}
+
 // check validates the fields and returns the service they make.
 func check(title, date string) (Service, error) {
 	title, err := library.OneLine("title", title)

@@ -34,11 +34,11 @@ func (d Deps) songRoutes(mux *http.ServeMux) {
 		mux.Handle(pattern, noStore(methodNotAllowed(allow)))
 	}
 	read("GET /v1/songs", d.listSongs)
-	change("POST /v1/songs", d.createSong)
+	change("POST /v1/songs", d.editsLibrary(d.createSong))
 	refuse("/v1/songs", "GET, HEAD, POST")
 	read("GET /v1/songs/{id}", d.showSong)
-	change("PUT /v1/songs/{id}", d.updateSong)
-	change("DELETE /v1/songs/{id}", d.deleteSong)
+	change("PUT /v1/songs/{id}", d.editsLibrary(d.updateSong))
+	change("DELETE /v1/songs/{id}", d.editsLibrary(d.deleteSong))
 	refuse("/v1/songs/{id}", "GET, HEAD, PUT, DELETE")
 	change("POST /v1/songs/preview", d.previewSong)
 	// One by one: without a method, this path and "GET /v1/songs/{id}" would
