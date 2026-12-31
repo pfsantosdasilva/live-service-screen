@@ -33,8 +33,8 @@ func (s *Store) SetPassword(ctx context.Context, account, hash string, now time.
 	})
 }
 
-// CreateSession stores a session, removes the expired ones and keeps the newest
-// limit sessions of the account. It reports false, and stores nothing, if the
+// CreateSession stores a session, removes the expired ones and keeps the limit
+// sessions of the account that expire last: those used last. It reports false, and stores nothing, if the
 // password is no longer the one with passwordHash: a login that was checking
 // the old password must not survive the change.
 func (s *Store) CreateSession(ctx context.Context, account, passwordHash string, tokenHash []byte,
@@ -57,7 +57,7 @@ func (s *Store) CreateSession(ctx context.Context, account, passwordHash string,
 		created = n == 1
 		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash IN (
 			SELECT token_hash FROM sessions WHERE account = ?
-			ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)`, account, limit); err != nil {
+			ORDER BY expires_at DESC, rowid DESC LIMIT -1 OFFSET ?)`, account, limit); err != nil {
 			return fmt.Errorf("dropping old sessions: %w", err)
 		}
 		return nil
@@ -65,15 +65,30 @@ func (s *Store) CreateSession(ctx context.Context, account, passwordHash string,
 	return created && err == nil, err
 }
 
-// SessionAccount returns the account of an unexpired session, or "".
-func (s *Store) SessionAccount(ctx context.Context, tokenHash []byte, now time.Time) (string, error) {
+// SessionAccount returns the account of an unexpired session and when it
+// expires, or "".
+func (s *Store) SessionAccount(ctx context.Context, tokenHash []byte, now time.Time) (string, time.Time, error) {
 	var account string
-	err := s.db.QueryRowContext(ctx, "SELECT account FROM sessions WHERE token_hash = ? AND expires_at > ?",
-		tokenHash, now.UnixNano()).Scan(&account)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("reading session: %w", err)
+	var expires int64
+	err := s.db.QueryRowContext(ctx, "SELECT account, expires_at FROM sessions WHERE token_hash = ? AND expires_at > ?",
+		tokenHash, now.UnixNano()).Scan(&account, &expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, nil
 	}
-	return account, nil
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("reading session: %w", err)
+	}
+	return account, time.Unix(0, expires), nil
+}
+
+// RenewSession moves the expiry of a session. One that ended meanwhile, as by a
+// logout, does not come back.
+func (s *Store) RenewSession(ctx context.Context, tokenHash []byte, expires time.Time) error {
+	if _, err := s.db.ExecContext(ctx, "UPDATE sessions SET expires_at = ? WHERE token_hash = ?",
+		expires.UnixNano(), tokenHash); err != nil {
+		return fmt.Errorf("renewing session: %w", err)
+	}
+	return nil
 }
 
 // DeleteSession ends a session. Ending one that does not exist is not an error.

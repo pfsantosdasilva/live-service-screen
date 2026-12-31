@@ -55,7 +55,7 @@ func TestSessions(t *testing.T) {
 	}
 	check := func(token string, at time.Time, want string) {
 		t.Helper()
-		got, err := s.SessionAccount(ctx, []byte(token), at)
+		got, _, err := s.SessionAccount(ctx, []byte(token), at)
 		if err != nil || got != want {
 			t.Fatalf("SessionAccount(%s) = %q, %v; want %q", token, got, err, want)
 		}
@@ -77,6 +77,10 @@ func TestSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("3", now, "")
+	if err := s.RenewSession(ctx, []byte("3"), now.Add(9*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	check("3", now, "") // a session that ended does not come back
 
 	create("lider", "later", now.Add(2*time.Hour))
 	if n := queryStrings(t, s, "SELECT COUNT(*) FROM sessions"); n[0] != "1" {

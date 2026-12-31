@@ -16,9 +16,14 @@ import (
 )
 
 const (
-	// SessionLifetime is fixed: using a session does not extend it.
-	SessionLifetime = 7 * 24 * time.Hour
-	// A new login drops the oldest session beyond this many for one account.
+	// SessionLifetime is how long a session lasts without being used. Each use
+	// starts it again, so whoever controls the screens every week logs in once.
+	// Browsers keep a cookie for 400 days at most.
+	SessionLifetime = 365 * 24 * time.Hour
+	// renewAfter spares a write to the database on every request.
+	renewAfter = 24 * time.Hour
+	// A new login drops the session unused for longest beyond this many for one
+	// account.
 	maxSessions = 10
 
 	// MinPasswordLen is the shortest password, in bytes.
@@ -59,7 +64,8 @@ type Store interface {
 	SetPassword(ctx context.Context, account, hash string, now time.Time) error
 	CreateSession(ctx context.Context, account, passwordHash string, tokenHash []byte,
 		now, expires time.Time, limit int) (bool, error)
-	SessionAccount(ctx context.Context, tokenHash []byte, now time.Time) (string, error)
+	SessionAccount(ctx context.Context, tokenHash []byte, now time.Time) (account string, expires time.Time, err error)
+	RenewSession(ctx context.Context, tokenHash []byte, expires time.Time) error
 	DeleteSession(ctx context.Context, tokenHash []byte) error
 }
 
@@ -192,19 +198,25 @@ func (s *Service) hashSlot(ctx context.Context) (release func(), err error) {
 	}
 }
 
-// Account returns the account of the session with this token.
-func (s *Service) Account(ctx context.Context, token string) (string, error) {
+// Account returns the account of the session with this token. A session that is
+// used lasts longer: renewed says that its cookie must be sent again.
+func (s *Service) Account(ctx context.Context, token string) (account string, renewed bool, err error) {
 	if len(token) != base64.RawURLEncoding.EncodedLen(tokenLen) {
-		return "", ErrNoSession
+		return "", false, ErrNoSession
 	}
-	account, err := s.store.SessionAccount(ctx, tokenHash(token), s.now())
+	now := s.now()
+	account, expires, err := s.store.SessionAccount(ctx, tokenHash(token), now)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if account == "" {
-		return "", ErrNoSession
+		return "", false, ErrNoSession
 	}
-	return account, nil
+	if full := now.Add(SessionLifetime); full.Sub(expires) >= renewAfter {
+		// The session is good either way: a failure is tried again at the next use.
+		renewed = s.store.RenewSession(ctx, tokenHash(token), full) == nil
+	}
+	return account, renewed, nil
 }
 
 // Logout ends the session with this token.

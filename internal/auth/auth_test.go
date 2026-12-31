@@ -46,7 +46,7 @@ func login(t *testing.T, s *Service, account string) string {
 
 func wantAccount(t *testing.T, s *Service, token, want string) {
 	t.Helper()
-	got, err := s.Account(context.Background(), token)
+	got, _, err := s.Account(context.Background(), token)
 	if want == "" {
 		if !errors.Is(err, ErrNoSession) {
 			t.Fatalf("Account = %q, %v; want no session", got, err)
@@ -126,10 +126,55 @@ func TestSessionLifetime(t *testing.T) {
 	wantAccount(t, s, second, "")
 	wantAccount(t, s, other, "reserva")
 
-	c.advance(SessionLifetime - time.Second)
-	wantAccount(t, s, other, "reserva")
-	c.advance(time.Second) // using it did not extend it
+	c.advance(SessionLifetime)
 	wantAccount(t, s, other, "")
+}
+
+// Whoever uses a session stays logged in; one left alone ends.
+func TestSessionRenewal(t *testing.T) {
+	s, c := newService(t)
+	setPassword(t, s, "lider", good)
+	token := login(t, s, "lider")
+	use := func(want bool) {
+		t.Helper()
+		account, renewed, err := s.Account(context.Background(), token)
+		if err != nil || account != "lider" || renewed != want {
+			t.Fatalf("Account = %q, renewed %v, %v; want renewed %v", account, renewed, err, want)
+		}
+	}
+	c.advance(renewAfter - time.Second)
+	use(false)
+	c.advance(time.Second)
+	use(true)
+	use(false)
+	for range 3 {
+		c.advance(SessionLifetime - time.Second)
+		use(true)
+	}
+	c.advance(SessionLifetime)
+	wantAccount(t, s, token, "")
+
+	// Renewing keeps it revocable.
+	token = login(t, s, "lider")
+	c.advance(renewAfter)
+	use(true)
+	setPassword(t, s, "lider", good)
+	wantAccount(t, s, token, "")
+}
+
+// The session that is used every week outlives those that were forgotten.
+func TestSessionCapKeepsTheUsed(t *testing.T) {
+	s, c := newService(t)
+	setPassword(t, s, "lider", good)
+	used, forgotten := login(t, s, "lider"), login(t, s, "lider")
+	c.advance(renewAfter)
+	wantAccount(t, s, used, "lider")
+	for range maxSessions - 1 {
+		c.advance(time.Second)
+		login(t, s, "lider")
+	}
+	wantAccount(t, s, used, "lider")
+	wantAccount(t, s, forgotten, "")
 }
 
 func TestSessionCap(t *testing.T) {
