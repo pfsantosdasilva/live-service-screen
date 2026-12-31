@@ -26,12 +26,14 @@ func newServiceServer(t *testing.T) controlServer {
 	kv := &switchKV{}
 	hub := live.NewHub(kv, slog.New(slog.DiscardHandler))
 	planner := worship.New(db)
+	var deps Deps
 	h, logs := sessionServer(t, func(d *Deps) {
 		d.Songs, d.Services = library.New(db), planner
 		d.Control = control.New(hub, planner.Orders())
+		deps = *d
 	})
 	cookie := sessionCookie(t, do(h, call{method: "POST", body: loginBody}))
-	return controlServer{Handler: h, hub: hub, kv: kv, cookie: cookie, logs: logs.String}
+	return controlServer{Handler: h, hub: hub, kv: kv, cookie: cookie, logs: logs.String, deps: deps}
 }
 
 type serviceAnswer struct {

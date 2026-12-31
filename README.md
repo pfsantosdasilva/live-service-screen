@@ -153,6 +153,28 @@ or the song is deleted. Entries older than 2 years are removed when a new one is
 backup. Writing happens after the answer to the move: if the database fails, the move still works and the entry is
 logged as lost.
 
+## Local mode
+
+The same `server` binary runs on a laptop next to the projector. With `UPSTREAM_URL` set, it copies the songs,
+services and current service from the online server and mirrors the live slide. When the internet drops, the projector,
+which always shows the laptop, stays up, and the leader opens the laptop's address on the church Wi-Fi and goes on.
+
+- The key-value server runs inside the process, so there is one program to start; `KV_ADDR` is not used.
+- The library is copied from `GET /v1/sync/snapshot`, which needs `Authorization: Bearer $SYNC_TOKEN` and exists only
+  where `SYNC_TOKEN` is set. It is applied all or nothing, and only when it changed.
+- The last leader action wins: a reconnect does not undo a slide chosen on the laptop.
+- Songs and services cannot be changed there (409 `local_read_only`).
+- `/readyz` does not depend on the online server, and the laptop starts from its last copy with no internet.
+
+| Setting | Meaning |
+| --- | --- |
+| `SYNC_TOKEN` | At least 32 bytes, the same on both. Empty online: no snapshot route. |
+| `UPSTREAM_URL` | Laptop only. `https://host`; plain http only for loopback. |
+| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | Laptop only, both or neither, for a site behind Cloudflare Access. |
+
+Set-up for the church, in Portuguese: [docs/local.md](docs/local.md). The reasons:
+[ADR 3](docs/adr/0003-local-mode.md).
+
 ## Android apps
 
 Two native Kotlin apps in [android/](android). The module `core` holds what they share.

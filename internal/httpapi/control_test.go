@@ -58,6 +58,7 @@ type controlServer struct {
 	kv     *switchKV
 	cookie *http.Cookie
 	logs   func() string
+	deps   Deps // as the handler was built, where a test needs a variant
 }
 
 func newControlServer(t *testing.T) controlServer {

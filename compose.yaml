@@ -20,6 +20,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DB_PATH: /data/live.db
       KV_ADDR: "kv:6390"
+      # Empty: no route gives a copy of the library to a church laptop.
+      SYNC_TOKEN: ${SYNC_TOKEN:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       # Safe here: the port is loopback only, so visitors come through cloudflared.
       TRUST_CF_CONNECTING_IP: "true"

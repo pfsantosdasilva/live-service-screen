@@ -35,6 +35,9 @@ Tunnel container connects out to Cloudflare, and visitors arrive through it.
 git pull && make public
 ```
 
+A server whose `.env` was made before [local mode](local.md) has no `SYNC_TOKEN`: add one (`openssl rand -hex 32`) to
+let the church laptop copy the library.
+
 ## Roll back
 
 ```sh

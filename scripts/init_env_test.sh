@@ -21,7 +21,12 @@ grep -q "no .env" out || fail "missing .env is not explained"
 
 scripts/init_env.sh >/dev/null
 [ "$(stat -c %a .env)" = 600 ] || fail ".env mode is not 600"
-cmp -s .env .env.example || fail ".env differs from .env.example"
+grep -Eq '^SYNC_TOKEN=[0-9a-f]{64}$' .env || fail ".env has no random SYNC_TOKEN"
+sed 's/^SYNC_TOKEN=.*/SYNC_TOKEN=/' .env | cmp -s - .env.example || fail ".env differs from .env.example"
+cp .env first.env
+rm .env
+scripts/init_env.sh >/dev/null
+if cmp -s .env first.env; then fail "two runs made the same SYNC_TOKEN"; fi
 
 if make public >out 2>&1; then fail "make public ran without a token"; fi
 grep -q "CLOUDFLARE_TUNNEL_TOKEN is empty" out || fail "missing token is not explained"

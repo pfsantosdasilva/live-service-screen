@@ -56,6 +56,7 @@ const app = {
       invalid_announcement: "Confira os avisos do culto: título e texto são obrigatórios e não muito longos.",
       body_too_large: "É texto demais para salvar de uma vez. Encurte os avisos.",
       invalid_query: "A busca é longa demais.",
+      local_read_only: "Sem alterações neste computador: edite músicas e cultos no site, pela internet.",
       not_found: "Não encontrado: talvez tenha sido apagado em outro aparelho.",
       unauthorized: "Sua sessão terminou. Entre de novo.",
     };
