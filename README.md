@@ -263,6 +263,13 @@ the repository root:
 go run ./internal/bible/gen <directory>
 ```
 
+## Security
+
+Anyone can follow the screens without an account, and nothing about them is stored. Only two accounts can change what
+is shown. The project follows common good practice for passwords, sessions, containers and dependencies, and every
+change is checked automatically before it is merged. Please report a security problem privately to the repository
+owner, not in a public issue.
+
 ## License
 
 [MIT](LICENSE), except the Bible text (see above) and the church's logo, which belongs to its owner (see
