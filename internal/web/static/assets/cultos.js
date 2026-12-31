@@ -114,6 +114,10 @@
       const li = element("li");
       const button = element("button", "+ " + found.title, "row");
       if (found.author) button.append(element("small", found.author));
+      if (!found.public_domain) {
+        button.disabled = true;
+        button.append(element("small", "Não confirmada: não aparece nas telas", "message"));
+      }
       button.addEventListener("click", () => {
         add({ kind: "song", song_id: found.id, title: found.title }, message);
       });
@@ -270,6 +274,9 @@
         const prefix = { bible: "Bíblia · ", announcement: "Aviso · " }[item.kind] ?? "";
         const name = prefix + item.title;
         li.append(element("p", `${index + 1}. ${name}${count}`));
+        if (item.public_domain === false) {
+          li.append(element("p", "Não confirmada: não aparece nas telas", "message"));
+        }
         const actions = element("div", "", "actions");
         const button = (text, label, run, disabled) => {
           const made = element("button", text);

@@ -18,7 +18,7 @@ import (
 const (
 	// MaxSongs is how many songs the library holds.
 	MaxSongs = 5000
-	// MaxTitleLen bounds a title and an author, in bytes.
+	// MaxTitleLen bounds a title and each other one-line field, in bytes.
 	MaxTitleLen = 200
 	// MaxQueryLen bounds a search, in bytes.
 	MaxQueryLen = 200
@@ -53,20 +53,31 @@ func (e *InputError) Is(target error) bool { return target == ErrInvalid }
 
 // Song is one song as it is stored.
 type Song struct {
-	ID        string
-	Title     string
-	Author    string
-	Lyrics    string // as pasted
-	Version   int64  // grows with every change
+	ID string
+	Fields
+	Version   int64 // grows with every change
 	UpdatedAt time.Time
+}
+
+// Fields is what people write about a song.
+type Fields struct {
+	Title      string
+	Author     string
+	Translator string // empty if the song was not translated
+	Source     string // where the public-domain status was checked
+	Lyrics     string // as pasted
+	// PublicDomain says that somebody confirmed that the words are free to
+	// show. Without it they never reach a screen.
+	PublicDomain bool
 }
 
 // Summary is what a list of songs shows.
 type Summary struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Author  string `json:"author"`
-	Version int64  `json:"version"`
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	Author       string `json:"author"`
+	Version      int64  `json:"version"`
+	PublicDomain bool   `json:"public_domain"`
 }
 
 // Index is the folded text of a song that searches look in.
@@ -101,8 +112,8 @@ func New(store Store) *Service {
 }
 
 // Create saves a new song and returns it with its slides.
-func (s *Service) Create(ctx context.Context, title, author, lyrics string) (Song, []control.Slide, error) {
-	song, slides, err := check(title, author, lyrics)
+func (s *Service) Create(ctx context.Context, f Fields) (Song, []control.Slide, error) {
+	song, slides, err := check(f)
 	if err != nil {
 		return Song{}, nil, err
 	}
@@ -129,8 +140,8 @@ func (s *Service) Get(ctx context.Context, id string) (Song, []control.Slide, er
 
 // Update replaces a song that is still at version. With ErrStale it returns the
 // current song and its slides.
-func (s *Service) Update(ctx context.Context, id string, version int64, title, author, lyrics string) (Song, []control.Slide, error) {
-	song, slides, err := check(title, author, lyrics)
+func (s *Service) Update(ctx context.Context, id string, version int64, f Fields) (Song, []control.Slide, error) {
+	song, slides, err := check(f)
 	if err != nil {
 		return Song{}, nil, err
 	}
@@ -194,26 +205,36 @@ func withSlides(song Song) (Song, []control.Slide, error) {
 }
 
 // check validates the fields and returns the song they make.
-func check(title, author, lyrics string) (Song, []control.Slide, error) {
-	title, err := OneLine("title", title)
-	if err != nil {
-		return Song{}, nil, err
+func check(f Fields) (Song, []control.Slide, error) {
+	for _, field := range []struct {
+		name  string
+		value *string
+	}{{"title", &f.Title}, {"author", &f.Author}, {"translator", &f.Translator}, {"source", &f.Source}} {
+		v, err := OneLine(field.name, *field.value)
+		if err != nil {
+			return Song{}, nil, err
+		}
+		*field.value = v
 	}
-	if title == "" {
+	if f.Title == "" {
 		return Song{}, nil, &InputError{"title", "is empty"}
 	}
-	author, err = OneLine("author", author)
-	if err != nil {
-		return Song{}, nil, err
+	// A confirmation that nobody can check again is worth nothing.
+	const needed = "is needed to confirm that the song is in the public domain"
+	if f.PublicDomain && f.Author == "" {
+		return Song{}, nil, &InputError{"author", needed}
 	}
-	slides, err := Slides(lyrics)
+	if f.PublicDomain && f.Source == "" {
+		return Song{}, nil, &InputError{"source", needed}
+	}
+	slides, err := Slides(f.Lyrics)
 	if err != nil {
 		return Song{}, nil, err
 	}
 	if len(slides) == 0 {
 		return Song{}, nil, &InputError{"lyrics", "have no text"}
 	}
-	return Song{Title: title, Author: author, Lyrics: lyrics}, slides, nil
+	return Song{Fields: f}, slides, nil
 }
 
 // OneLine tidies a one-line field of at most MaxTitleLen bytes, or says why it
@@ -236,7 +257,7 @@ func index(s Song) Index {
 // Adopt checks a song copied from another server, keeping its id, version and
 // time, and returns it as stored with what searches look in.
 func Adopt(s Song) (Song, Index, error) {
-	song, _, err := check(s.Title, s.Author, s.Lyrics)
+	song, _, err := check(s.Fields)
 	if err != nil {
 		return Song{}, Index{}, err
 	}

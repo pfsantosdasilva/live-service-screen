@@ -40,12 +40,16 @@ type Snapshot struct {
 
 // Song is a song as it is stored.
 type Song struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	Author    string    `json:"author"`
-	Lyrics    string    `json:"lyrics"`
-	Version   int64     `json:"version"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID         string `json:"id"`
+	Title      string `json:"title"`
+	Author     string `json:"author"`
+	Translator string `json:"translator,omitempty"`
+	Source     string `json:"source,omitempty"`
+	Lyrics     string `json:"lyrics"`
+	// Missing, as from an older server, means not confirmed.
+	PublicDomain bool      `json:"public_domain,omitempty"`
+	Version      int64     `json:"version"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // Service is a service with its items in order.
@@ -73,8 +77,16 @@ type Item struct {
 // order of id.
 type Tag struct{ h hash.Hash }
 
+// format grows when a snapshot gains fields, so that a copy made before is
+// fetched again although no version changed.
+const format = 2
+
 // NewTag returns an empty Tag.
-func NewTag() Tag { return Tag{sha256.New()} }
+func NewTag() Tag {
+	t := Tag{sha256.New()}
+	_, _ = fmt.Fprintf(t.h, "format %d\n", format)
+	return t
+}
 
 // Song adds a song.
 func (t Tag) Song(id string, version int64) { _, _ = fmt.Fprintf(t.h, "song %q %d\n", id, version) }
@@ -166,7 +178,11 @@ func (s Snapshot) Check() (Checked, error) {
 		}
 		songs[v.ID] = true
 		song, ix, err := library.Adopt(library.Song{
-			ID: v.ID, Title: v.Title, Author: v.Author, Lyrics: v.Lyrics, Version: v.Version, UpdatedAt: v.UpdatedAt,
+			ID: v.ID, Version: v.Version, UpdatedAt: v.UpdatedAt,
+			Fields: library.Fields{
+				Title: v.Title, Author: v.Author, Translator: v.Translator, Source: v.Source,
+				Lyrics: v.Lyrics, PublicDomain: v.PublicDomain,
+			},
 		})
 		if err != nil {
 			return Checked{}, fmt.Errorf("replica: song %d: %w", i+1, err)

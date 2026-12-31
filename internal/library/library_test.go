@@ -26,16 +26,27 @@ func TestInvalidInput(t *testing.T) {
 	ctx := context.Background()
 	s := New(nil)
 	long := strings.Repeat("x", MaxTitleLen+1)
-	for name, tt := range map[string]struct{ title, author, lyrics, field string }{
-		"no title":       {" ", "", "a", "title"},
-		"long title":     {long, "", "a", "title"},
-		"two-line title": {"a\nb", "", "a", "title"},
-		"long author":    {"a", long, "a", "author"},
-		"no lyrics":      {"a", "", " \n\n", "lyrics"},
-		"only markers":   {"a", "", "Refrão", "lyrics"},
+	for name, tt := range map[string]struct {
+		f     Fields
+		field string
+	}{
+		"no title":        {Fields{Title: " ", Lyrics: "a"}, "title"},
+		"long title":      {Fields{Title: long, Lyrics: "a"}, "title"},
+		"two-line title":  {Fields{Title: "a\nb", Lyrics: "a"}, "title"},
+		"long author":     {Fields{Title: "a", Author: long, Lyrics: "a"}, "author"},
+		"long translator": {Fields{Title: "a", Translator: long, Lyrics: "a"}, "translator"},
+		"two-line source": {Fields{Title: "a", Source: "a\nb", Lyrics: "a"}, "source"},
+		"confirmed with no author": {
+			Fields{Title: "a", Author: " ", Source: "s", Lyrics: "a", PublicDomain: true}, "author",
+		},
+		"confirmed with no source": {
+			Fields{Title: "a", Author: "b", Source: " ", Lyrics: "a", PublicDomain: true}, "source",
+		},
+		"no lyrics":    {Fields{Title: "a", Lyrics: " \n\n"}, "lyrics"},
+		"only markers": {Fields{Title: "a", Lyrics: "Refrão"}, "lyrics"},
 	} {
-		_, _, createErr := s.Create(ctx, tt.title, tt.author, tt.lyrics)
-		_, _, updateErr := s.Update(ctx, "id", 1, tt.title, tt.author, tt.lyrics)
+		_, _, createErr := s.Create(ctx, tt.f)
+		_, _, updateErr := s.Update(ctx, "id", 1, tt.f)
 		for _, err := range []error{createErr, updateErr} {
 			var input *InputError
 			if !errors.As(err, &input) || input.Field != tt.field || !errors.Is(err, ErrInvalid) {
@@ -48,5 +59,14 @@ func TestInvalidInput(t *testing.T) {
 	}
 	if songs, more, err := s.Search(ctx, "%_", 10, 0); err != nil || more || len(songs) != 0 {
 		t.Errorf("punctuation query = %v, %v, %v", songs, more, err)
+	}
+}
+
+// What is confirmed is tidied, and a translator is not needed.
+func TestConfirmedFields(t *testing.T) {
+	song, _, err := check(Fields{Title: " a ", Author: " b ", Source: " c ", Lyrics: "d", PublicDomain: true})
+	want := Fields{Title: "a", Author: "b", Source: "c", Lyrics: "d", PublicDomain: true}
+	if err != nil || song.Fields != want {
+		t.Fatalf("check = %+v, %v", song.Fields, err)
 	}
 }

@@ -59,17 +59,19 @@ func (s *Store) ReplicaSnapshot(ctx context.Context, maxBytes int) (replica.Snap
 	}
 	err := s.inReadTx(ctx, func(tx *sql.Tx) error {
 		tag := replica.NewTag()
-		err := scanEach(ctx, tx, "SELECT id, title, author, lyrics, version, updated_at FROM songs ORDER BY id",
+		err := scanEach(ctx, tx, `SELECT id, title, author, translator, source, lyrics, public_domain,
+			version, updated_at FROM songs ORDER BY id`,
 			func(rows *sql.Rows) error {
 				var v replica.Song
 				var updated int64
-				if err := rows.Scan(&v.ID, &v.Title, &v.Author, &v.Lyrics, &v.Version, &updated); err != nil {
+				if err := rows.Scan(&v.ID, &v.Title, &v.Author, &v.Translator, &v.Source, &v.Lyrics, &v.PublicDomain,
+					&v.Version, &updated); err != nil {
 					return err
 				}
 				v.UpdatedAt = time.Unix(0, updated).UTC()
 				tag.Song(v.ID, v.Version)
 				snapshot.Songs = append(snapshot.Songs, v)
-				return grow(v.ID, v.Title, v.Author, v.Lyrics)
+				return grow(v.ID, v.Title, v.Author, v.Translator, v.Source, v.Lyrics)
 			})
 		if err != nil {
 			return err
@@ -157,9 +159,10 @@ func (s *Store) ApplyReplica(ctx context.Context, snapshot replica.Snapshot, eta
 		}
 		for _, v := range checked.Songs {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO songs
-				(id, title, author, lyrics, version, updated_at, search_title, search) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-				v.Song.ID, v.Song.Title, v.Song.Author, v.Song.Lyrics, v.Song.Version, v.Song.UpdatedAt.UnixNano(),
-				v.Index.Title, v.Index.All); err != nil {
+				(id, title, author, translator, source, lyrics, public_domain, version, updated_at, search_title, search)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				v.Song.ID, v.Song.Title, v.Song.Author, v.Song.Translator, v.Song.Source, v.Song.Lyrics,
+				v.Song.PublicDomain, v.Song.Version, v.Song.UpdatedAt.UnixNano(), v.Index.Title, v.Index.All); err != nil {
 				return fmt.Errorf("copying a song: %w", err)
 			}
 		}

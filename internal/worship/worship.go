@@ -44,6 +44,9 @@ var (
 	ErrStale = errors.New("worship: the service changed")
 	// ErrFull says that no more services fit.
 	ErrFull = errors.New("worship: too many services")
+	// ErrNotPublicDomain says that a song that was to be added is not
+	// confirmed as public domain.
+	ErrNotPublicDomain = errors.New("worship: the song is not confirmed as public domain")
 )
 
 // Service is one meeting of the church.
@@ -68,7 +71,15 @@ type Item struct {
 	// read from the song or the Bible.
 	Title  string
 	Lyrics string
-	Slides []control.Slide
+	// PublicDomain is of a song: whether its words are confirmed as free to
+	// show.
+	PublicDomain bool
+	Slides       []control.Slide
+}
+
+// showable reports whether the words of the item may reach a screen.
+func (i Item) showable() bool {
+	return i.Kind != KindSong || i.PublicDomain
 }
 
 // Summary is what a list of services shows.
@@ -104,6 +115,9 @@ type Change struct {
 	Title     string // of an announcement
 	Text      string // of an announcement
 	New       bool   // otherwise the service must already have the id of this kind
+	// Copied says that the item is taken as it is from a service that exists,
+	// so its song may be one that is no longer confirmed.
+	Copied bool
 }
 
 // Store keeps the services. A service it returns has its items in order, with
@@ -119,6 +133,8 @@ type Store interface {
 	// expected, and returns the service. Otherwise it fails with ErrStale and
 	// returns the current one. An unknown song, an id of an item the service
 	// does not have, or one it has with another kind, is a *library.InputError.
+	// An item that takes a song it did not have, one not confirmed as public
+	// domain, is ErrNotPublicDomain.
 	UpdateService(ctx context.Context, s Service, items []Change, expected int64) (Service, error)
 	DeleteService(ctx context.Context, id string) error
 	// CopyService stores s with the items of the service from under new ids,
@@ -252,7 +268,9 @@ func (p *Planner) Orders() control.Orders {
 
 type orders struct{ planner *Planner }
 
-// Current returns the chosen service as an order.
+// Current returns the chosen service as an order. It is the only way from a
+// service to the screens, and so the one place that keeps songs that are not
+// confirmed as public domain off them.
 func (o orders) Current(ctx context.Context) (control.Order, error) {
 	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
@@ -268,6 +286,9 @@ func (o orders) Current(ctx context.Context) (control.Order, error) {
 	}
 	order := control.Order{Service: s.ID, Title: s.Title, Date: s.Date, Items: make([]control.Item, 0, len(s.Items))}
 	for _, item := range s.Items {
+		if !item.showable() {
+			continue
+		}
 		order.Items = append(order.Items, control.Item{ID: item.ID, Title: item.Title, Slides: item.Slides,
 			Kind: item.Kind, SongID: item.SongID, Reference: item.Reference})
 	}
@@ -342,7 +363,7 @@ func Adopt(s Service) (Service, []Change, error) {
 			return Service{}, nil, &library.InputError{Field: "items", Reason: fmt.Sprintf("repeat or lack an id at position %d", i+1)}
 		}
 		seen[item.ID] = true
-		change.New = true
+		change.New, change.Copied = true, true
 		changes[i] = change
 	}
 	return service, changes, nil

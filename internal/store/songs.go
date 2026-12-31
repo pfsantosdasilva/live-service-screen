@@ -25,9 +25,10 @@ func (s *Store) CreateSong(ctx context.Context, song library.Song, ix library.In
 			return library.ErrFull
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO songs
-			(id, title, author, lyrics, version, updated_at, search_title, search) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			song.ID, song.Title, song.Author, song.Lyrics, song.Version, song.UpdatedAt.UnixNano(),
-			ix.Title, ix.All); err != nil {
+			(id, title, author, translator, source, lyrics, public_domain, version, updated_at, search_title, search)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			song.ID, song.Title, song.Author, song.Translator, song.Source, song.Lyrics, song.PublicDomain,
+			song.Version, song.UpdatedAt.UnixNano(), ix.Title, ix.All); err != nil {
 			return fmt.Errorf("saving song: %w", err)
 		}
 		return nil
@@ -42,8 +43,10 @@ func (s *Store) Song(ctx context.Context, id string) (library.Song, error) {
 func readSong(ctx context.Context, q querier, id string) (library.Song, error) {
 	song := library.Song{ID: id}
 	var updated int64
-	err := q.QueryRowContext(ctx, "SELECT title, author, lyrics, version, updated_at FROM songs WHERE id = ?", id).
-		Scan(&song.Title, &song.Author, &song.Lyrics, &song.Version, &updated)
+	err := q.QueryRowContext(ctx, `SELECT title, author, translator, source, lyrics, public_domain, version, updated_at
+		FROM songs WHERE id = ?`, id).
+		Scan(&song.Title, &song.Author, &song.Translator, &song.Source, &song.Lyrics, &song.PublicDomain,
+			&song.Version, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return library.Song{}, library.ErrNotFound
 	}
@@ -68,10 +71,10 @@ func (s *Store) UpdateSong(ctx context.Context, song library.Song, ix library.In
 			return library.ErrStale
 		}
 		song.Version = expected + 1
-		if _, err := tx.ExecContext(ctx, `UPDATE songs SET title = ?, author = ?, lyrics = ?, version = ?,
-			updated_at = ?, search_title = ?, search = ? WHERE id = ?`,
-			song.Title, song.Author, song.Lyrics, song.Version, song.UpdatedAt.UnixNano(),
-			ix.Title, ix.All, song.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE songs SET title = ?, author = ?, translator = ?, source = ?, lyrics = ?,
+			public_domain = ?, version = ?, updated_at = ?, search_title = ?, search = ? WHERE id = ?`,
+			song.Title, song.Author, song.Translator, song.Source, song.Lyrics, song.PublicDomain,
+			song.Version, song.UpdatedAt.UnixNano(), ix.Title, ix.All, song.ID); err != nil {
 			return fmt.Errorf("saving song: %w", err)
 		}
 		result = song
@@ -134,7 +137,7 @@ func (s *Store) SearchSongs(ctx context.Context, words []string, limit, offset i
 		order = "(" + strings.Join(inTitle, " AND ") + ") DESC, "
 	}
 	// Only fixed text is joined into the query; the words are parameters.
-	query := "SELECT id, title, author, version FROM songs WHERE " + strings.Join(where, " AND ") + //nolint:gosec
+	query := "SELECT id, title, author, version, public_domain FROM songs WHERE " + strings.Join(where, " AND ") + //nolint:gosec
 		" ORDER BY " + order + "search_title, id LIMIT ? OFFSET ?"
 	args := append(append(append([]any{}, patterns...), patterns...), limit, offset)
 
@@ -146,7 +149,7 @@ func (s *Store) SearchSongs(ctx context.Context, words []string, limit, offset i
 	songs := []library.Summary{}
 	for rows.Next() {
 		var song library.Summary
-		if err := rows.Scan(&song.ID, &song.Title, &song.Author, &song.Version); err != nil {
+		if err := rows.Scan(&song.ID, &song.Title, &song.Author, &song.Version, &song.PublicDomain); err != nil {
 			return nil, fmt.Errorf("searching songs: %w", err)
 		}
 		songs = append(songs, song)

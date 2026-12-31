@@ -43,7 +43,7 @@ func TestServiceReorderKeepsIDs(t *testing.T) {
 	ctx := context.Background()
 	s, l := newLibrary(t)
 	p := worship.New(s)
-	a, b := addSong(t, l, "A inventada", "", "um"), addSong(t, l, "B inventada", "", "dois\n\ntrês")
+	a, b := addSong(t, l, "A inventada", "Autoria", "um"), addSong(t, l, "B inventada", "Autoria", "dois\n\ntrês")
 	service := addService(t, p, "Culto", "2026-01-04", a.ID, b.ID, a.ID)
 	ids := itemIDs(service)
 	if len(ids) != 3 || ids[0] == ids[2] || service.Version != 2 {
@@ -62,7 +62,7 @@ func TestServiceReorderKeepsIDs(t *testing.T) {
 	}
 
 	// A corrected lyric is seen at once.
-	if _, _, err := l.Update(ctx, b.ID, 1, "B nova", "", "quatro"); err != nil {
+	if _, _, err := l.Update(ctx, b.ID, 1, fields("B nova", "", "quatro")); err != nil {
 		t.Fatal(err)
 	}
 	read, err := p.Get(ctx, service.ID)
@@ -98,7 +98,7 @@ func TestServiceConcurrentUpdates(t *testing.T) {
 	ctx := context.Background()
 	s, l := newLibrary(t)
 	p := worship.New(s)
-	song := addSong(t, l, "A inventada", "", "um")
+	song := addSong(t, l, "A inventada", "Autoria", "um")
 	service := addService(t, p, "Culto", "2026-01-04")
 
 	var wg sync.WaitGroup
@@ -128,7 +128,7 @@ func TestServiceCurrentAndDelete(t *testing.T) {
 	ctx := context.Background()
 	s, l := newLibrary(t)
 	p := worship.New(s)
-	song := addSong(t, l, "A inventada", "", "um")
+	song := addSong(t, l, "A inventada", "Autoria", "um")
 	old := addService(t, p, "Antigo", "2026-01-04", song.ID)
 	newer := addService(t, p, "Novo", "2026-01-11")
 
@@ -174,7 +174,7 @@ func TestSongInUse(t *testing.T) {
 	ctx := context.Background()
 	s, l := newLibrary(t)
 	p := worship.New(s)
-	song := addSong(t, l, "A inventada", "", "um")
+	song := addSong(t, l, "A inventada", "Autoria", "um")
 	addService(t, p, "Culto", "2026-01-04", song.ID)
 	if err := l.Delete(ctx, song.ID); !errors.Is(err, library.ErrInUse) {
 		t.Fatalf("Delete = %v, want in use", err)
@@ -182,7 +182,7 @@ func TestSongInUse(t *testing.T) {
 
 	// An add and a delete at the same time: exactly one of them wins.
 	for range 20 {
-		song := addSong(t, l, "B inventada", "", "dois")
+		song := addSong(t, l, "B inventada", "Autoria", "dois")
 		service := addService(t, p, "Culto", "2026-01-04")
 		var addErr, deleteErr error
 		var wg sync.WaitGroup
@@ -215,7 +215,7 @@ func TestPassageItems(t *testing.T) {
 	ctx := context.Background()
 	s, l := newLibrary(t)
 	p := worship.New(s)
-	song := addSong(t, l, "A inventada", "", "um")
+	song := addSong(t, l, "A inventada", "Autoria", "um")
 	service := addService(t, p, "Culto", "2026-01-04", song.ID)
 	saved, err := p.Update(ctx, service.ID, 2, "Culto", "2026-01-04", []worship.Entry{
 		{Reference: "sl 23:1"}, {ID: service.Items[0].ID, SongID: song.ID},
@@ -247,7 +247,7 @@ func TestAnnouncementItems(t *testing.T) {
 	ctx := context.Background()
 	s, l := newLibrary(t)
 	p := worship.New(s)
-	song := addSong(t, l, "A inventada", "", "um")
+	song := addSong(t, l, "A inventada", "Autoria", "um")
 	service := addService(t, p, "Culto", "2026-01-04", song.ID)
 	words := &worship.Announcement{Title: "Ensaio", Text: "sábado\n\nàs 19h"}
 	saved, err := p.Update(ctx, service.ID, 2, "Culto", "2026-01-04",

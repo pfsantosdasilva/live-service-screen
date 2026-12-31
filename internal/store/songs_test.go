@@ -17,9 +17,19 @@ func newLibrary(t *testing.T) (*Store, *library.Service) {
 	return s, library.New(s)
 }
 
+// fields is a song confirmed as public domain, as a service needs it, unless it
+// has no author.
+func fields(title, author, lyrics string) library.Fields {
+	f := library.Fields{Title: title, Author: author, Lyrics: lyrics}
+	if author != "" {
+		f.Source, f.PublicDomain = "fonte inventada", true
+	}
+	return f
+}
+
 func addSong(t *testing.T, l *library.Service, title, author, lyrics string) library.Song {
 	t.Helper()
-	song, _, err := l.Create(context.Background(), title, author, lyrics)
+	song, _, err := l.Create(context.Background(), fields(title, author, lyrics))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,11 +45,11 @@ func TestSongs(t *testing.T) {
 	if err != nil || got != song || len(slides) != 1 {
 		t.Fatalf("Get = %+v, %v, %v; want %+v", got, slides, err, song)
 	}
-	updated, _, err := l.Update(ctx, song.ID, 1, "Outro", "", "c")
+	updated, _, err := l.Update(ctx, song.ID, 1, fields("Outro", "", "c"))
 	if err != nil || updated.Version != 2 {
 		t.Fatalf("Update = %+v, %v", updated, err)
 	}
-	current, slides, err := l.Update(ctx, song.ID, 1, "Terceiro", "", "d")
+	current, slides, err := l.Update(ctx, song.ID, 1, fields("Terceiro", "", "d"))
 	if !errors.Is(err, library.ErrStale) || current != updated || len(slides) != 1 {
 		t.Fatalf("stale Update = %+v, %v", current, err)
 	}
@@ -54,7 +64,7 @@ func TestSongs(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, getErr := l.Get(ctx, song.ID)
-	_, _, updateErr := l.Update(ctx, song.ID, 2, "x", "", "x")
+	_, _, updateErr := l.Update(ctx, song.ID, 2, fields("x", "", "x"))
 	for _, err := range []error{getErr, updateErr, l.Delete(ctx, song.ID)} {
 		if !errors.Is(err, library.ErrNotFound) {
 			t.Errorf("error = %v, want not found", err)
@@ -77,7 +87,7 @@ func TestConcurrentSongUpdates(t *testing.T) {
 	errs := make([]error, 8)
 	var wg sync.WaitGroup
 	for i := range errs {
-		wg.Go(func() { _, _, errs[i] = l.Update(ctx, song.ID, 1, "Novo", "", "b") })
+		wg.Go(func() { _, _, errs[i] = l.Update(ctx, song.ID, 1, fields("Novo", "", "b")) })
 	}
 	wg.Wait()
 	won := 0

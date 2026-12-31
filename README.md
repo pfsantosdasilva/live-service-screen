@@ -84,19 +84,38 @@ With `make dev`, start it with `COOKIE_SECURE=false` so that curl keeps the cook
 ## Songs
 
 A logged-in account keeps the song library, on the page `/musicas` (in Portuguese, like every page) or through the API.
-Reading needs a login too, because lyrics are usually copyrighted.
+Reading needs a login too, because lyrics that are not confirmed as public domain may be copyrighted.
 
 | Route | Body |
 | --- | --- |
 | `GET /v1/songs?q=&limit=&offset=` | none; searches title, author and lyrics, ignoring accents and case |
-| `POST /v1/songs` | `{"title": "...", "author": "...", "lyrics": "..."}` |
+| `POST /v1/songs` | `{"title": "...", "author": "...", "translator": "...", "source": "...", "lyrics": "...", "public_domain": true}` |
 | `GET /v1/songs/{id}` | none; returns the song and its slides |
-| `PUT /v1/songs/{id}` | `{"version": N, "title": "...", "author": "...", "lyrics": "..."}`; 409 if someone else changed it |
+| `PUT /v1/songs/{id}` | `{"version": N, ...}` with the fields of `POST`; 409 if someone else changed it |
 | `DELETE /v1/songs/{id}` | none |
 | `POST /v1/songs/preview` | `{"lyrics": "..."}`; returns the slides without saving |
 
 A blank line in the lyrics starts a new slide, and a slide has at most 4 lines. A line with only `Verso 1`, `Refrão`,
 `Ponte` or similar names the stanza below it; a `Refrão` with nothing below it repeats the last one.
+
+`translator`, `source` and `public_domain` are optional; left out, they are empty and `false`, on `PUT` too. Answers
+carry them, and lists carry `public_domain`.
+
+### Public domain only
+
+The church has no confirmed lyrics licence, so only the words of public-domain songs reach a screen: the projector, the
+members' page and the apps. A song is confirmed with `public_domain: true`, which needs an `author` and a `source`, the
+place where the status was checked. In Brazil the author **and** the translator must have died more than 70 years ago,
+counted from 1 January of the year after the death. Use the old text, not a modern revision. The server cannot verify
+this: it keeps what a logged-in person confirmed.
+
+- A song can be saved without the confirmation, but not added to a service (400 `song_not_public_domain`).
+- A service that already has such a song can still be edited and copied. `GET /v1/services/{id}` marks the item with
+  `public_domain: false`, and the control order leaves it out, so next, previous and go-to never show it.
+- Removing a confirmation does not clear the screens: what is on them stays until the next move. If nothing is left in
+  the order, there is no next move: blank the screen.
+- Songs saved before this rule start unconfirmed.
+- Bible passages and announcements are not affected.
 
 ## Services
 
