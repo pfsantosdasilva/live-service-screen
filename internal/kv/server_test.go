@@ -361,3 +361,32 @@ func TestServerAcceptErrors(t *testing.T) {
 		t.Fatalf("retried after only %v", d)
 	}
 }
+
+func TestServerRefusesHTTP(t *testing.T) {
+	for _, request := range []string{
+		"POST / HTTP/1.1\r\nHost: x\r\n\r\nSET k v\r\n",
+		"GET / HTTP/1.1\r\nhost: x\r\n\r\nSET k v\r\n",
+	} {
+		store := NewStore(StoreOptions{})
+		ts := startServer(t, store, ServerOptions{})
+		c, err := new(net.Dialer).DialContext(t.Context(), "tcp", ts.addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.SetDeadline(time.Now().Add(testDeadline)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(c, request); err != nil {
+			t.Fatal(err)
+		}
+		// Ends when the server closes, cleanly or by reset.
+		_, _ = io.ReadAll(c)
+		_ = c.Close()
+		if _, ok := store.Get("k"); ok {
+			t.Errorf("%q ran a command", request)
+		}
+		if err := ts.stop(t); err != nil {
+			t.Error(err)
+		}
+	}
+}

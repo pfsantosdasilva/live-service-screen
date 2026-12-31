@@ -18,7 +18,8 @@ func requestID(ctx context.Context) string {
 }
 
 // wrap adds the request ID, access log, security headers and panic recovery.
-func wrap(log *slog.Logger, next http.Handler) http.Handler {
+// https says that the site is reached over HTTPS only.
+func wrap(log *slog.Logger, https bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		// Always a new ID: a client value could forge or flood log lines.
@@ -31,6 +32,10 @@ func wrap(log *slog.Logger, next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		if https {
+			// For this host alone: other names of the domain are not ours to bind.
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 
 		rec := &recorder{ResponseWriter: w}
 		defer logRequest(ctx, log, rec, r, start)

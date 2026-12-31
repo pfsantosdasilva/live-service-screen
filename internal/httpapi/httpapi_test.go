@@ -99,7 +99,7 @@ func TestProbesAreLoggedAtDebug(t *testing.T) {
 
 func TestPanicRecovery(t *testing.T) {
 	var logs bytes.Buffer
-	h := wrap(slog.New(slog.NewJSONHandler(&logs, nil)), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	h := wrap(slog.New(slog.NewJSONHandler(&logs, nil)), false, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic("boom")
 	}))
 	res := httptest.NewRecorder()
@@ -127,7 +127,7 @@ func TestFlushThroughMiddleware(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			release := make(chan struct{})
-			srv := httptest.NewServer(wrap(slog.New(slog.DiscardHandler), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			srv := httptest.NewServer(wrap(slog.New(slog.DiscardHandler), false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.WriteString(w, "first\n")
 				if err := http.NewResponseController(w).Flush(); err != nil {
 					t.Errorf("flush: %v", err)

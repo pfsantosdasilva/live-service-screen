@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +17,8 @@ const (
 	lingerTimeout = 500 * time.Millisecond
 	lingerBytes   = 64 << 10
 )
+
+var errHTTP = errors.New("kv: an HTTP request, not a command")
 
 // conn is one client. One goroutine reads and runs its commands.
 type conn struct {
@@ -55,6 +58,11 @@ func (c *conn) serve() error {
 				c.refuse("ERR Protocol error: " + pe.Msg)
 			}
 			return err
+		}
+		// A web page can send an HTTP request to a port on this computer, and
+		// its body would be read as commands. Its first lines give it away.
+		if name := string(args[0]); strings.EqualFold(name, "POST") || strings.EqualFold(name, "Host:") {
+			return errHTTP
 		}
 		if err := c.deliver(dispatch(c, args)); err != nil {
 			return err
