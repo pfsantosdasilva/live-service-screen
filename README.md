@@ -3,7 +3,7 @@
 A live screen system for church services, written in Go. The worship leader moves song lyrics, Bible verses and
 announcements forward from a phone, and the projector and every member's phone follow.
 
-**Status:** in progress. There is no public link yet.
+**Status:** in progress. There is no public link yet. Security: see [SECURITY.md](SECURITY.md).
 
 ## Planned design
 
