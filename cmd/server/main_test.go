@@ -201,6 +201,7 @@ func TestSetPassword(t *testing.T) {
 		ok          bool
 	}{
 		{name: "with newline", input: password + "\n", ok: true},
+		{name: "with a Windows line end", input: password + "\r\n", ok: true},
 		{name: "without newline", input: password, ok: true},
 		{name: "longest", input: strings.Repeat("x", 128) + "\n", ok: true},
 		{name: "empty", input: ""},

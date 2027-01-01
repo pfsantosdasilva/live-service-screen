@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -232,7 +233,7 @@ func TestDataSurvivesReopen(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if perm := info.Mode().Perm(); perm != 0o600 {
+				if perm := info.Mode().Perm(); perm != 0o600 && runtime.GOOS != "windows" {
 					t.Errorf("%s mode = %o, want 600", filepath.Base(f), perm)
 				}
 			}
@@ -268,7 +269,7 @@ func TestOpenRestrictsExistingFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	if perm := info.Mode().Perm(); perm != 0o600 && runtime.GOOS != "windows" {
 		t.Errorf("mode = %o, want 600", perm)
 	}
 }

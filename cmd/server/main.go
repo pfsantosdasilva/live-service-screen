@@ -177,11 +177,12 @@ func backup(cfg config.Config, w io.Writer) error {
 // It works while the server runs.
 func setPassword(ctx context.Context, cfg config.Config, account string, r io.Reader) (err error) {
 	// Enough to tell that a password is too long, with its newline.
-	data, err := io.ReadAll(io.LimitReader(r, auth.MaxPasswordLen+2))
+	data, err := io.ReadAll(io.LimitReader(r, auth.MaxPasswordLen+3))
 	if err != nil {
 		return fmt.Errorf("reading the password: %w", err)
 	}
-	password := strings.TrimSuffix(string(data), "\n")
+	// A pipe on Windows ends the line with "\r\n".
+	password := strings.TrimSuffix(strings.TrimSuffix(string(data), "\n"), "\r")
 	if strings.Contains(password, "\n") {
 		return errors.New("the password must be one line")
 	}

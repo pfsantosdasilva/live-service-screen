@@ -11,8 +11,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -33,20 +33,21 @@ const (
 // ErrInUse means that another process holds the database.
 var ErrInUse = errors.New("database is in use")
 
+// Both replace or remove open files in ways that Windows refuses. Backups are
+// taken on the server; a church laptop holds only a copy.
+var errNotOnWindows = errors.New("backup and restore do not run on Windows")
+
 // lock takes a file lock beside the database: shared by everything that reads
 // or writes it, exclusive for a restore, which replaces the file. The kernel
 // drops it when the process ends, however it ends, so it cannot go stale. It
 // also works between containers that share the volume. The lock is on its own
 // file because SQLite keeps its own locks on the database.
-func lock(path string, how int) (*os.File, error) {
+func lock(path string, exclusive bool) (*os.File, error) {
 	f, err := os.OpenFile(path+lockSuffix, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // the path is the operator's own setting
 	if err != nil {
 		return nil, fmt.Errorf("opening lock file: %w", err)
 	}
-	if err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB); err != nil { //nolint:gosec // a descriptor fits in an int
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			err = ErrInUse
-		}
+	if err := lockFile(f, exclusive); err != nil {
 		return nil, errors.Join(fmt.Errorf("locking %q: %w", path, err), f.Close())
 	}
 	return f, nil
@@ -55,6 +56,9 @@ func lock(path string, how int) (*os.File, error) {
 // Snapshot writes a consistent copy of the database at path to w, while other
 // processes keep using it. It never creates or migrates the database.
 func Snapshot(ctx context.Context, path string, w io.Writer) (err error) {
+	if runtime.GOOS == "windows" {
+		return errNotOnWindows
+	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return fmt.Errorf("resolving path: %w", err)
@@ -62,7 +66,7 @@ func Snapshot(ctx context.Context, path string, w io.Writer) (err error) {
 	if _, err := os.Stat(abs); err != nil {
 		return fmt.Errorf("no database to back up: %w", err)
 	}
-	held, err := lock(abs, syscall.LOCK_SH)
+	held, err := lock(abs, false)
 	if err != nil {
 		return err
 	}
@@ -120,6 +124,9 @@ func vacuumInto(ctx context.Context, path, target string) (err error) {
 // database being replaced is kept, and its new name is returned ("" if there
 // was none). It fails with ErrInUse while a server has the database open.
 func Restore(ctx context.Context, path string, r io.Reader) (previous string, err error) {
+	if runtime.GOOS == "windows" {
+		return "", errNotOnWindows
+	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", fmt.Errorf("resolving path: %w", err)
@@ -127,7 +134,7 @@ func Restore(ctx context.Context, path string, r io.Reader) (previous string, er
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return "", fmt.Errorf("creating directory: %w", err)
 	}
-	held, err := lock(abs, syscall.LOCK_EX)
+	held, err := lock(abs, true)
 	if err != nil {
 		return "", err
 	}

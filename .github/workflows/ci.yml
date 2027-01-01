@@ -55,6 +55,33 @@ jobs:
       - name: Build
         run: make build
 
+  # The church laptop may run Windows.
+  windows-test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      # Backup and restore run only on the server, which is Linux.
+      - name: Test
+        run: go test -count=1 -skip "Snapshot|Restor|Backup" ./...
+
+  windows-install:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install the church laptop
+        shell: powershell # the one that Windows 10 has
+        run: scripts/windows/teste.ps1
+
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 10
