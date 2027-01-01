@@ -3,9 +3,11 @@
 A live screen system for church services, written in Go. The worship leader moves song lyrics, Bible verses and
 announcements forward from a phone, and the projector and every member's phone follow.
 
-**Status:** in progress. There is no public link yet.
+**Status:** built, and being prepared for its first service. There is no public link yet.
 
-## Planned design
+How the church team uses it, in Portuguese: [docs/equipe.md](docs/equipe.md).
+
+## Design
 
 - **Live messages:** an in-memory key-value store with publish/subscribe and a simple text protocol, written from
   scratch in Go. No Redis or other message broker.
