@@ -222,7 +222,11 @@ func TestDataSurvivesReopen(t *testing.T) {
 	// Characters that mean something in a data source name.
 	for _, name := range []string{"live.db", "a b.db", "a?mode=ro.db", "a#b.db", "100%25.db"} {
 		t.Run(name, func(t *testing.T) {
-			dir := filepath.Join(t.TempDir(), "d ?#%")
+			folder := "d ?#%"
+			if runtime.GOOS == "windows" { // no "?" in names there
+				name, folder = strings.ReplaceAll(name, "?", ""), "d #%"
+			}
+			dir := filepath.Join(t.TempDir(), folder)
 			path := filepath.Join(dir, name)
 			s := openStore(t, path)
 			if _, err := s.db.ExecContext(context.Background(), "CREATE TABLE t (v TEXT); INSERT INTO t VALUES ('kept')"); err != nil {

@@ -36,7 +36,8 @@ function Install { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$p
 
 Install
 Assert ((Invoke-WebRequest http://127.0.0.1:8086/telao -UseBasicParsing).StatusCode -eq 200) 'projector page'
-Assert ((Login $senha) -lt 300) 'login with the password typed in the installer'
+$status = Login $senha
+Assert ($status -ge 200 -and $status -lt 300) "login with the password typed in the installer ($status)"
 Assert ((Login 'senha-errada-aqui') -eq 401) 'another password is refused'
 $log = Get-Content "$pasta\culto.log" -Raw
 Assert ($log -match 'library copy: online') 'library copied from the online server'
@@ -55,4 +56,5 @@ Assert ((Invoke-WebRequest http://127.0.0.1:8086/telao -UseBasicParsing).StatusC
 
 Install
 Assert (@(Get-Process server | Where-Object Path -eq $servidor).Count -eq 1) 'one server after installing again'
-Assert ((Login $senha) -lt 300) 'the password is kept'
+$status = Login $senha
+Assert ($status -ge 200 -and $status -lt 300) "the password is kept ($status)"
