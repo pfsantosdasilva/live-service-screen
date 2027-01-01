@@ -11,7 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"syscall"
+	"strings"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 )
@@ -57,7 +57,7 @@ func openDB(ctx context.Context, path string) (*sql.DB, *os.File, error) {
 	if err := prepareFile(abs); err != nil {
 		return nil, nil, err
 	}
-	held, err := lock(abs, syscall.LOCK_SH)
+	held, err := lock(abs, false)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -122,6 +122,11 @@ func dsn(path string) string {
 }
 
 func fileURI(path string, q url.Values) string {
+	// On Windows, C:\x becomes /C:/x, the form SQLite wants in a URI.
+	path = filepath.ToSlash(path)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
 	return (&url.URL{Scheme: "file", Path: path, RawQuery: q.Encode()}).String()
 }
 

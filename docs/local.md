@@ -42,7 +42,7 @@ criar, alterar ou apagar. Prepare tudo antes, com internet; o notebook copia as 
 
 ## Primeira instalação
 
-Parte para quem cuida da parte técnica. O notebook precisa de Linux.
+Parte para quem cuida da parte técnica. O notebook precisa de Linux ou de Windows 10 ou 11 de 64 bits.
 
 ### No servidor
 
@@ -53,7 +53,25 @@ o resultado de `openssl rand -hex 32`) e rode `make public`. Uma instalação no
 Se o site estiver atrás do Cloudflare Access, crie um *service token* e uma política **Service Auth** que o permita na
 aplicação.
 
-### No notebook
+### No notebook com Windows
+
+1. Em um computador com o repositório, gere o programa e junte em uma pasta:
+
+   ```sh
+   mkdir -p pacote
+   CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o pacote/server.exe ./cmd/server
+   cp scripts/windows/instalar.* scripts/windows/iniciar.ps1 scripts/windows/culto.ico pacote/
+   ```
+
+2. Crie nela o arquivo `culto.env` com o conteúdo mostrado abaixo, na parte do Linux. Ele tem segredos: leve a pasta em
+   um pendrive e apague-a depois de instalar.
+3. No notebook, abra `instalar.cmd` com dois cliques. Ele pede as senhas do notebook, libera a porta só para a rede
+   local, faz o programa iniciar quando alguém entra no Windows e cria **Telao do culto** na área de trabalho, com o logo da igreja.
+
+O programa fica em `%LOCALAPPDATA%\Culto`, com o registro em `culto.log`. Abrir o instalador de novo atualiza o
+programa e mantém as senhas.
+
+### No notebook com Linux
 
 1. No repositório, rode `make build` e copie o programa:
 

@@ -176,12 +176,14 @@ func backup(cfg config.Config, w io.Writer) error {
 // setPassword reads one line from r and sets it as the password of the account.
 // It works while the server runs.
 func setPassword(ctx context.Context, cfg config.Config, account string, r io.Reader) (err error) {
-	// Enough to tell that a password is too long, with its newline.
-	data, err := io.ReadAll(io.LimitReader(r, auth.MaxPasswordLen+2))
+	// Enough to tell that a password is too long, with what Windows adds to it.
+	data, err := io.ReadAll(io.LimitReader(r, auth.MaxPasswordLen+6))
 	if err != nil {
 		return fmt.Errorf("reading the password: %w", err)
 	}
-	password := strings.TrimSuffix(string(data), "\n")
+	// PowerShell may send a byte order mark first, and ends the line with "\r\n".
+	password := strings.TrimPrefix(string(data), "\ufeff")
+	password = strings.TrimSuffix(strings.TrimSuffix(password, "\n"), "\r")
 	if strings.Contains(password, "\n") {
 		return errors.New("the password must be one line")
 	}

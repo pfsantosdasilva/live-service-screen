@@ -201,6 +201,7 @@ func TestSetPassword(t *testing.T) {
 		ok          bool
 	}{
 		{name: "with newline", input: password + "\n", ok: true},
+		{name: "with a Windows line end", input: "\ufeff" + password + "\r\n", ok: true},
 		{name: "without newline", input: password, ok: true},
 		{name: "longest", input: strings.Repeat("x", 128) + "\n", ok: true},
 		{name: "empty", input: ""},
@@ -216,9 +217,9 @@ func TestSetPassword(t *testing.T) {
 		}
 	}
 
-	// The newline is not part of the password.
+	// Neither the line end nor what PowerShell adds is part of the password.
 	service := auth.New(db, auth.Options{})
-	if err := setPassword(ctx, cfg, "reserva", strings.NewReader(password+"\n")); err != nil {
+	if err := setPassword(ctx, cfg, "reserva", strings.NewReader("\ufeff"+password+"\r\n")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.Login(ctx, netip.Addr{}, "reserva", password); err != nil {
