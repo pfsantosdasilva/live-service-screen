@@ -177,7 +177,7 @@ logged as lost.
 
 ## Local mode
 
-The same `server` binary runs on a laptop next to the projector. With `UPSTREAM_URL` set, it copies the songs,
+The same `server` program runs on a laptop next to the projector, with Linux or Windows 10 and 11. With `UPSTREAM_URL` set, it copies the songs,
 services and current service from the online server and mirrors the live slide. When the internet drops, the projector,
 which always shows the laptop, stays up, and the leader opens the laptop's address on the church Wi-Fi and goes on.
 
