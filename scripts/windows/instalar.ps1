@@ -18,7 +18,7 @@ function Read-Senha($texto) {
 if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Version.Major -lt 10) {
     throw 'Este programa precisa do Windows 10 ou 11 de 64 bits.'
 }
-foreach ($nome in 'server.exe', 'iniciar.ps1', 'culto.env') {
+foreach ($nome in 'server.exe', 'iniciar.ps1', 'culto.ico', 'culto.env') {
     if (-not (Test-Path (Join-Path $pacote $nome))) { throw "Falta o arquivo $nome no pacote." }
 }
 
@@ -30,7 +30,7 @@ Get-Process -Name server -ErrorAction SilentlyContinue | Where-Object { $_.Path 
     ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit(5000) | Out-Null }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $pasta 'dados') | Out-Null
-foreach ($nome in 'server.exe', 'iniciar.ps1', 'culto.env') {
+foreach ($nome in 'server.exe', 'iniciar.ps1', 'culto.ico', 'culto.env') {
     Copy-Item (Join-Path $pacote $nome) $pasta -Force
     Unblock-File (Join-Path $pasta $nome)
 }
@@ -98,6 +98,7 @@ if ($navegador) {
     $atalho = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Telao do culto.lnk'))
     $atalho.TargetPath = $navegador
     $atalho.Arguments = "--kiosk $telao --edge-kiosk-type=fullscreen --no-first-run --user-data-dir=`"$(Join-Path $pasta 'navegador')`""
+    $atalho.IconLocation = "$(Join-Path $pasta 'culto.ico'),0"
     $atalho.Save()
 }
 

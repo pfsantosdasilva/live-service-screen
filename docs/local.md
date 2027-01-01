@@ -60,13 +60,13 @@ aplicação.
    ```sh
    mkdir -p pacote
    CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o pacote/server.exe ./cmd/server
-   cp scripts/windows/instalar.* scripts/windows/iniciar.ps1 pacote/
+   cp scripts/windows/instalar.* scripts/windows/iniciar.ps1 scripts/windows/culto.ico pacote/
    ```
 
 2. Crie nela o arquivo `culto.env` com o conteúdo mostrado abaixo, na parte do Linux. Ele tem segredos: leve a pasta em
    um pendrive e apague-a depois de instalar.
 3. No notebook, abra `instalar.cmd` com dois cliques. Ele pede as senhas do notebook, libera a porta só para a rede
-   local, faz o programa iniciar quando alguém entra no Windows e cria **Telao do culto** na área de trabalho.
+   local, faz o programa iniciar quando alguém entra no Windows e cria **Telao do culto** na área de trabalho, com o logo da igreja.
 
 O programa fica em `%LOCALAPPDATA%\Culto`, com o registro em `culto.log`. Abrir o instalador de novo atualiza o
 programa e mantém as senhas.
