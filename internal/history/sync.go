@@ -77,7 +77,7 @@ func (e Entry) valid(now time.Time) bool {
 		return false
 	}
 	switch e.Kind {
-	case worship.KindSong, worship.KindBible, worship.KindAnnouncement:
+	case worship.KindSong, worship.KindBible, worship.KindAnnouncement, worship.KindPhoto:
 	default:
 		return false
 	}

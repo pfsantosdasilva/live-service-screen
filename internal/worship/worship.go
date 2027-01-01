@@ -13,6 +13,7 @@ import (
 	"github.com/pfsantosdasilva/live-service-screen/internal/bible"
 	"github.com/pfsantosdasilva/live-service-screen/internal/control"
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
+	"github.com/pfsantosdasilva/live-service-screen/internal/media"
 )
 
 const (
@@ -67,6 +68,8 @@ type Item struct {
 	SongID    string // of a song
 	Reference string // of a passage, in canonical form
 	Text      string // of an announcement
+	PhotoID   string // of a photo
+	Caption   string // of a photo, may be empty
 	// Title is stored for an announcement only. It and the rest are otherwise
 	// read from the song or the Bible.
 	Title  string
@@ -98,7 +101,8 @@ type Announcement struct {
 }
 
 // Entry is one item of a changed service: a song, a passage or an
-// announcement, and the id of the item if the service already had it.
+// announcement, and the id of the item if the service already had it. An id
+// alone keeps a photo: photos are added with AddPhoto.
 type Entry struct {
 	ID           string
 	SongID       string
@@ -114,6 +118,8 @@ type Change struct {
 	Reference string
 	Title     string // of an announcement
 	Text      string // of an announcement
+	PhotoID   string // of a new or copied photo
+	Caption   string // of a new or copied photo
 	New       bool   // otherwise the service must already have the id of this kind
 	// Copied says that the item is taken as it is from a service that exists,
 	// so its song may be one that is no longer confirmed.
@@ -137,6 +143,15 @@ type Store interface {
 	// domain, is ErrNotPublicDomain.
 	UpdateService(ctx context.Context, s Service, items []Change, expected int64) (Service, error)
 	DeleteService(ctx context.Context, id string) error
+	// AddItem appends a photo item to the current service, if that is still id
+	// at the expected version, and returns the service. It fails with
+	// ErrNoCurrent, or with ErrStale and the current service.
+	AddItem(ctx context.Context, id string, expected int64, item Change, at time.Time) (Service, error)
+	// RemovePhotoItem removes a photo item of the current service and returns
+	// that, or fails with ErrNoPhoto.
+	RemovePhotoItem(ctx context.Context, item string, at time.Time) (Service, error)
+	// PhotoIDs returns the photos that items of any service refer to.
+	PhotoIDs(ctx context.Context) ([]string, error)
 	// CopyService stores s with the items of the service from under new ids,
 	// and returns it. It fails with ErrNotFound or ErrFull.
 	CopyService(ctx context.Context, from string, s Service, limit int) (Service, error)
@@ -147,7 +162,8 @@ type Store interface {
 
 // Planner validates what goes into the store.
 type Planner struct {
-	store Store
+	store  Store
+	photos Photos // nil without a place for photos
 }
 
 // New returns a Planner.
@@ -290,7 +306,8 @@ func (o orders) Current(ctx context.Context) (control.Order, error) {
 			continue
 		}
 		order.Items = append(order.Items, control.Item{ID: item.ID, Title: item.Title, Slides: item.Slides,
-			Kind: item.Kind, SongID: item.SongID, Reference: item.Reference})
+			Kind: item.Kind, SongID: item.SongID, Reference: item.Reference,
+			Photo: item.PhotoID, Caption: item.Caption})
 	}
 	return order, nil
 }
@@ -307,6 +324,13 @@ func withSlides(s Service) (Service, error) {
 				return Service{}, errors.New("worship: stored item " + item.ID + ": " + err.Error())
 			}
 			item.Title, item.Slides = ref.String(), slides
+			continue
+		}
+		if item.Kind == KindPhoto {
+			if item.Title = item.Caption; item.Title == "" {
+				item.Title = untitled
+			}
+			item.Slides = []control.Slide{{Label: item.Caption, Image: item.PhotoID}}
 			continue
 		}
 		if item.Kind == KindAnnouncement {
@@ -354,8 +378,13 @@ func Adopt(s Service) (Service, []Change, error) {
 		case KindAnnouncement:
 			e.Announcement = &Announcement{Title: item.Title, Text: item.Text}
 		}
-		// An unknown kind names nothing, which changeOf refuses.
-		change, err := changeOf(e, i+1)
+		var change Change
+		if item.Kind == KindPhoto {
+			change, err = adoptPhoto(item, i+1)
+		} else {
+			// An unknown kind names nothing, which changeOf refuses.
+			change, err = changeOf(e, i+1)
+		}
 		if err != nil {
 			return Service{}, nil, err
 		}
@@ -367,6 +396,16 @@ func Adopt(s Service) (Service, []Change, error) {
 		changes[i] = change
 	}
 	return service, changes, nil
+}
+
+// adoptPhoto checks a photo item of a copied service. Its file may be missing.
+func adoptPhoto(item Item, position int) (Change, error) {
+	caption, err := CheckCaption(item.Caption)
+	if err != nil || !media.ValidID(item.PhotoID) {
+		return Change{}, &library.InputError{Field: "items",
+			Reason: fmt.Sprintf("have a bad photo at position %d", position)}
+	}
+	return Change{ID: item.ID, Kind: KindPhoto, PhotoID: item.PhotoID, Caption: caption}, nil
 }
 
 // check validates the fields and returns the service they make.
@@ -392,9 +431,15 @@ func changesOf(entries []Entry) ([]Change, error) {
 	changes := make([]Change, len(entries))
 	seen := map[string]bool{}
 	for i, e := range entries {
-		change, err := changeOf(e, i+1)
-		if err != nil {
-			return nil, err
+		var change Change
+		if e.ID != "" && e.SongID == "" && e.Reference == "" && e.Announcement == nil {
+			// The store refuses an id that is not of a photo of the service.
+			change = Change{ID: e.ID, Kind: KindPhoto}
+		} else {
+			var err error
+			if change, err = changeOf(e, i+1); err != nil {
+				return nil, err
+			}
 		}
 		changes[i] = change
 		if e.ID == "" {

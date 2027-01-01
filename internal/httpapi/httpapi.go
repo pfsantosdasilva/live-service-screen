@@ -51,6 +51,10 @@ type Deps struct {
 	// Services serves /v1/services; without it or Auth there is no such route.
 	Services *worship.Planner
 
+	// Media serves /v1/live/media, and with Services, Control and Auth
+	// /v1/control/photos.
+	Media Media
+
 	// History serves /v1/history; without it or Auth there is no such route.
 	History *history.Recorder
 
@@ -91,6 +95,9 @@ func New(d Deps) http.Handler {
 	if d.Live != nil {
 		get("/v1/live/stream", d.stream())
 	}
+	if d.Media != nil {
+		d.mediaRoutes(mux)
+	}
 	if d.SyncToken != "" {
 		d.syncRoutes(mux)
 	}
@@ -104,6 +111,9 @@ func New(d Deps) http.Handler {
 		}
 		if d.Services != nil {
 			d.serviceRoutes(mux)
+			if d.Media != nil {
+				d.photoRoutes(mux)
+			}
 		}
 		if d.History != nil {
 			d.historyRoutes(mux)
