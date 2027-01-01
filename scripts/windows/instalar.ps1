@@ -120,8 +120,13 @@ Get-Content (Join-Path $pasta 'culto.log') -Encoding UTF8 |
     Select-String '"msg":"[^"]*(online|offline)[^"]*"' | Select-Object -Last 6 |
     ForEach-Object { Write-Host "  $($_.Matches[0].Value)" }
 
-$ip = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1 |
-    ForEach-Object { $_.IPv4Address[0].IPAddress }
+# O endereço deste notebook na rede. Connect em UDP só escolhe a placa: nada é enviado.
+$ip = 'ENDERECO-DO-NOTEBOOK'
+$udp = New-Object System.Net.Sockets.UdpClient
+try {
+    $udp.Connect('1.1.1.1', 53)
+    $ip = $udp.Client.LocalEndPoint.Address.ToString()
+} catch { } finally { $udp.Close() }
 Write-Host ''
 if ($navegador) { Write-Host 'Telão: abra "Telao do culto" na área de trabalho. Para sair: Alt+F4.' }
 else { Write-Host "Telão: abra $telao no navegador e aperte F11." }
