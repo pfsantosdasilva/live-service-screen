@@ -31,6 +31,9 @@ type Item struct {
 	ID     string  `json:"id"`
 	Title  string  `json:"title"`
 	Slides []Slide `json:"slides"`
+	// Of a photo only. The caption may be empty.
+	Photo   string `json:"photo,omitempty"`
+	Caption string `json:"caption,omitempty"`
 
 	// For the history, not for the clients.
 	Kind      string `json:"-"`
@@ -42,6 +45,7 @@ type Item struct {
 type Slide struct {
 	Text  string `json:"text"`
 	Label string `json:"label"`
+	Image string `json:"image,omitempty"` // id of a photo
 }
 
 // Orders gives the order of the current service.
@@ -162,6 +166,24 @@ func (c *Controller) Blank(ctx context.Context, version int64, blank bool) (live
 	})
 }
 
+// Drop blanks the screens if they show the photo of the item, which was
+// removed. It needs no version: the photo must go whatever the leader saw.
+func (c *Controller) Drop(ctx context.Context, item string) error {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	for {
+		current := c.hub.Current()
+		if current.Item != item || current.Image == "" {
+			return nil
+		}
+		_, err := c.hub.SetIf(ctx, current.Version, live.State{Service: current.Service, Blank: true})
+		// Someone else moved: look again.
+		if !errors.Is(err, live.ErrStale) || ctx.Err() != nil {
+			return err
+		}
+	}
+}
+
 // change writes what want makes of the current state, unless that is the same.
 // SetIf checks the version again, since another change may get in between.
 func (c *Controller) change(ctx context.Context, version int64, want func(live.State) (live.State, error)) (live.State, error) {
@@ -187,7 +209,7 @@ func (o Order) states() []live.State {
 	var all []live.State
 	for _, item := range o.Items {
 		for i, s := range item.Slides {
-			all = append(all, live.State{Service: o.Service, Item: item.ID, Slide: i, Text: s.Text, Label: s.Label})
+			all = append(all, live.State{Service: o.Service, Item: item.ID, Slide: i, Text: s.Text, Label: s.Label, Image: s.Image})
 		}
 	}
 	return all

@@ -66,6 +66,8 @@ type itemBody struct {
 	SongID       string                `json:"song_id,omitempty"`
 	Reference    string                `json:"reference,omitempty"`
 	Announcement *worship.Announcement `json:"announcement,omitempty"`
+	Photo        string                `json:"photo,omitempty"`   // id of a photo
+	Caption      string                `json:"caption,omitempty"` // of a photo
 	Title        string                `json:"title"`
 	Slides       int                   `json:"slides"`
 	// Of a song only. False means that the screens leave the item out.
@@ -75,7 +77,8 @@ type itemBody struct {
 func newServiceBody(s worship.Service) serviceBody {
 	items := make([]itemBody, 0, len(s.Items))
 	for _, i := range s.Items {
-		item := itemBody{ID: i.ID, Kind: i.Kind, SongID: i.SongID, Reference: i.Reference, Title: i.Title, Slides: len(i.Slides)}
+		item := itemBody{ID: i.ID, Kind: i.Kind, SongID: i.SongID, Reference: i.Reference, Title: i.Title, Slides: len(i.Slides),
+			Photo: i.PhotoID, Caption: i.Caption}
 		if i.Kind == worship.KindSong {
 			item.PublicDomain = &i.PublicDomain
 		}
@@ -212,6 +215,7 @@ func (d Deps) updateService(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		d.serviceError(w, r, "saving a service", err)
 	default:
+		d.sweepPhotos(r)
 		d.logService(r, "updated", s.ID)
 		writeJSON(w, http.StatusOK, newServiceBody(s))
 	}
@@ -223,6 +227,7 @@ func (d Deps) deleteService(w http.ResponseWriter, r *http.Request) {
 		d.serviceError(w, r, "deleting a service", err)
 		return
 	}
+	d.sweepPhotos(r)
 	d.logService(r, "deleted", id)
 	w.WriteHeader(http.StatusNoContent)
 }

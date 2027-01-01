@@ -122,7 +122,7 @@ this: it keeps what a logged-in person confirmed.
 ## Services
 
 A service is one meeting: a title, a date and up to 50 items in order. An item is a song of the library, a passage of
-the Bible or an announcement, and any may appear twice. The page `/cultos` prepares a service: create it, add songs,
+the Bible, an announcement or a [photo](#photos), and any may appear twice. The page `/cultos` prepares a service: create it, add songs,
 verses and announcements, put them in order and choose it for the control page.
 
 | Route | Body |
@@ -137,8 +137,8 @@ verses and announcements, put them in order and choose it for the control page.
 | `POST /v1/bible/preview` | `{"reference": "Sl 23"}`; returns the canonical reference and its slides without saving |
 
 `PUT` replaces all the items at once, so adding, removing and reordering are one change. Send the `id` of an item to
-keep it, and none for a new item. Each item has exactly one of `song_id`, `reference` or `announcement`; answers give
-its `kind` (`song`, `bible` or `announcement`) with the one that applies, so it can be sent back unchanged. An item may
+keep it, and none for a new item. Each item has exactly one of `song_id`, `reference` or `announcement` (a photo, its `id` alone); answers give
+its `kind` (`song`, `bible`, `announcement` or `photo`) with the one that applies, so it can be sent back unchanged. An item may
 keep its `id` while its song, passage or words change, but not its kind: that is refused, and the new thing needs a new
 item. If someone else changed the service since `version`, the answer is 409 with the current one. Items point to the
 songs, so a corrected lyric is seen at once, and a song in a service cannot be deleted. The body is at most 1 MiB.
@@ -158,6 +158,24 @@ answers 400 `invalid_reference` with the reason.
 
 A copy has its own item ids, so changing it leaves the old service as it was. The page `/cultos` offers it as
 "Repetir este culto".
+
+## Photos
+
+A logged-in leader can add photos to the current service; each is one slide with an optional caption. There is no page
+for it yet.
+
+| Route | What it takes |
+| --- | --- |
+| `POST /v1/control/photos` | the image as the body, with `Content-Type: image/jpeg` or `image/png`; headers `X-Service-ID` and `X-Service-Version` of the current service, and `X-Photo-Caption`, percent-encoded UTF-8, at most 100 bytes, which may be left out. Answers 201 `{"item": "...", "service": {...}}` |
+| `DELETE /v1/control/photos/{item}` | none; removes the item from the current service and blanks the screens if they show it |
+| `GET /v1/live/media/{photo}` | public; the JPEG |
+
+The body is at most 4 MiB, the picture at most 4 million pixels and 2560 on a side: resize and rotate before sending.
+Every photo is decoded and written again as JPEG, so no metadata, such as where it was taken, is kept. The files are in
+`media/` beside the database, at most 500 of them and 300 MiB, and a file is removed when no service has it any more.
+They are not in the database backup, and a church laptop does not copy them yet. In an item, `photo` is the id of the
+file and `caption` its words; in `PUT /v1/services/{id}` a photo item is sent as its `{"id": "..."}` alone. In the live
+state, `image` is the photo id and `label` the caption.
 
 ## History
 

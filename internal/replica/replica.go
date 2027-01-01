@@ -62,7 +62,8 @@ type Service struct {
 	Items     []Item    `json:"items"`
 }
 
-// Item is one item as it is stored: a title and text of an announcement only.
+// Item is one item as it is stored: a title and text of an announcement only,
+// a photo id and caption of a photo only. The file of a photo is not here.
 type Item struct {
 	ID        string `json:"id"`
 	Kind      string `json:"kind"`
@@ -70,6 +71,8 @@ type Item struct {
 	Reference string `json:"reference,omitempty"`
 	Title     string `json:"title,omitempty"`
 	Text      string `json:"text,omitempty"`
+	Photo     string `json:"photo,omitempty"`
+	Caption   string `json:"caption,omitempty"`
 }
 
 // Tag makes the ETag of a snapshot from ids and versions alone, so that it
@@ -79,7 +82,7 @@ type Tag struct{ h hash.Hash }
 
 // format grows when a snapshot gains fields, so that a copy made before is
 // fetched again although no version changed.
-const format = 2
+const format = 3
 
 // NewTag returns an empty Tag.
 func NewTag() Tag {
@@ -205,7 +208,7 @@ func (s Snapshot) Check() (Checked, error) {
 			}
 			service.Items = append(service.Items, worship.Item{
 				ID: item.ID, Kind: item.Kind, SongID: item.SongID, Reference: item.Reference,
-				Title: item.Title, Text: item.Text,
+				Title: item.Title, Text: item.Text, PhotoID: item.Photo, Caption: item.Caption,
 			})
 		}
 		service, items, err := worship.Adopt(service)

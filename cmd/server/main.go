@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -26,6 +27,7 @@ import (
 	"github.com/pfsantosdasilva/live-service-screen/internal/kvclient"
 	"github.com/pfsantosdasilva/live-service-screen/internal/library"
 	"github.com/pfsantosdasilva/live-service-screen/internal/live"
+	"github.com/pfsantosdasilva/live-service-screen/internal/media"
 	"github.com/pfsantosdasilva/live-service-screen/internal/store"
 	"github.com/pfsantosdasilva/live-service-screen/internal/upstream"
 	"github.com/pfsantosdasilva/live-service-screen/internal/worship"
@@ -246,7 +248,15 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		err = errors.Join(err, shown.Close(closeCtx))
 	}()
 
-	services := worship.New(db)
+	photos, err := media.Open(filepath.Join(filepath.Dir(cfg.DBPath), "media"))
+	if err != nil {
+		return err
+	}
+	services := worship.New(db).WithPhotos(photos)
+	// What a crash or a failed removal left behind.
+	if err := services.SweepPhotos(ctx); err != nil {
+		log.Warn("removing unused photos failed", "error", err)
+	}
 	deps := httpapi.Deps{
 		Logger:  log,
 		Checks:  []httpapi.Check{{Name: "database", Run: db.Ping}, {Name: "kv", Run: kv.Ping}},
@@ -260,6 +270,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) (err error) {
 		Control:  control.New(hub, services.Orders()).WithHistory(shown),
 		Songs:    library.New(db),
 		Services: services,
+		Media:    photos,
 		History:  shown,
 	}
 	if local {

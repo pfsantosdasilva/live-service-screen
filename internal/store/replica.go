@@ -96,16 +96,17 @@ func (s *Store) ReplicaSnapshot(ctx context.Context, maxBytes int) (replica.Snap
 		}
 
 		err = scanEach(ctx, tx, `SELECT service_id, id, kind, COALESCE(song_id, ''), COALESCE(reference, ''),
-			COALESCE(title, ''), COALESCE(text, '') FROM service_items ORDER BY service_id, position`,
+			COALESCE(title, ''), COALESCE(text, ''), COALESCE(photo_id, ''), COALESCE(caption, '') FROM service_items ORDER BY service_id, position`,
 			func(rows *sql.Rows) error {
 				var service string
 				var v replica.Item
-				if err := rows.Scan(&service, &v.ID, &v.Kind, &v.SongID, &v.Reference, &v.Title, &v.Text); err != nil {
+				if err := rows.Scan(&service, &v.ID, &v.Kind, &v.SongID, &v.Reference, &v.Title, &v.Text,
+					&v.Photo, &v.Caption); err != nil {
 					return err
 				}
 				i := at[service]
 				snapshot.Services[i].Items = append(snapshot.Services[i].Items, v)
-				return grow(v.ID, v.SongID, v.Reference, v.Title, v.Text)
+				return grow(v.ID, v.SongID, v.Reference, v.Title, v.Text, v.Photo, v.Caption)
 			})
 		if err != nil {
 			return err

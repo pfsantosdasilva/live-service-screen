@@ -31,6 +31,8 @@ type State struct {
 	Slide   int    `json:"slide"`
 	Text    string `json:"text"`  // the slide's lines, separated by \n
 	Label   string `json:"label"` // small caption, such as "João 3:16"
+	// Image is the id of the photo of a photo slide, whose text is empty.
+	Image   string `json:"image,omitempty"`
 	Blank   bool   `json:"blank"`
 	Version int64  `json:"version"`
 }
@@ -39,7 +41,7 @@ type State struct {
 var nothing = State{Blank: true}
 
 func (s State) validate() error {
-	for _, id := range []string{s.Service, s.Item} {
+	for _, id := range []string{s.Service, s.Item, s.Image} {
 		if !validID(id) {
 			return fmt.Errorf("ids are at most %d letters, digits, dots, dashes or underscores", maxIDLen)
 		}

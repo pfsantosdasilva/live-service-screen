@@ -55,7 +55,8 @@ func (s *Store) CopyService(ctx context.Context, from string, service worship.Se
 			// Title and Text are stored for an announcement only.
 			items[i] = worship.Change{
 				ID: rand.Text(), New: true, Kind: item.Kind, SongID: item.SongID,
-				Reference: item.Reference, Title: item.Title, Text: item.Text, Copied: true,
+				Reference: item.Reference, Title: item.Title, Text: item.Text,
+				PhotoID: item.PhotoID, Caption: item.Caption, Copied: true,
 			}
 		}
 		if err := replaceItems(ctx, tx, worship.Service{ID: service.ID}, items); err != nil {
@@ -89,7 +90,7 @@ type rowsQuerier interface {
 func readService(ctx context.Context, q rowsQuerier, where string, args ...any) (worship.Service, error) {
 	rows, err := q.QueryContext(ctx, `SELECT s.id, s.title, s.date, s.version, s.updated_at, c.one IS NOT NULL,
 		i.id, i.kind, i.song_id, i.reference, i.title, i.text,
-		so.title, so.lyrics, so.public_domain
+		so.title, so.lyrics, so.public_domain, i.photo_id, i.caption
 		FROM services s
 		LEFT JOIN current_service c ON c.service_id = s.id
 		LEFT JOIN service_items i ON i.service_id = s.id
@@ -103,11 +104,11 @@ func readService(ctx context.Context, q rowsQuerier, where string, args ...any) 
 	found := false
 	for rows.Next() {
 		var updated int64
-		var id, kind, songID, reference, own, text, title, lyrics sql.NullString
+		var id, kind, songID, reference, own, text, title, lyrics, photo, caption sql.NullString
 		var publicDomain sql.NullBool
 		if err := rows.Scan(&service.ID, &service.Title, &service.Date, &service.Version, &updated, &service.Current,
 			&id, &kind, &songID, &reference, &own, &text, &title, &lyrics,
-			&publicDomain); err != nil {
+			&publicDomain, &photo, &caption); err != nil {
 			return worship.Service{}, fmt.Errorf("reading service: %w", err)
 		}
 		service.UpdatedAt, found = time.Unix(0, updated).UTC(), true
@@ -118,6 +119,7 @@ func readService(ctx context.Context, q rowsQuerier, where string, args ...any) 
 			service.Items = append(service.Items, worship.Item{
 				ID: id.String, Kind: kind.String, SongID: songID.String, Reference: reference.String,
 				Text: text.String, Title: title.String, Lyrics: lyrics.String, PublicDomain: publicDomain.Bool,
+				PhotoID: photo.String, Caption: caption.String,
 			})
 		}
 	}
@@ -180,8 +182,23 @@ func replaceItems(ctx context.Context, tx *sql.Tx, current worship.Service, item
 			case "":
 				return refused("have an unknown id")
 			default:
+				// An id alone means a photo that stays.
+				if item.Kind == worship.KindPhoto {
+					return refused("need one of song_id, reference or announcement")
+				}
 				return refused("change the kind of an id")
 			}
+		}
+		if item.Kind == worship.KindPhoto {
+			photo, caption := item.PhotoID, item.Caption
+			if !item.New {
+				photo, caption = had[item.ID].PhotoID, had[item.ID].Caption
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO service_items (service_id, id, position, kind, photo_id, caption)
+				VALUES (?, ?, ?, ?, ?, ?)`, current.ID, item.ID, i, item.Kind, photo, caption); err != nil {
+				return fmt.Errorf("saving item: %w", err)
+			}
+			continue
 		}
 		if item.Kind == worship.KindBible {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO service_items (service_id, id, position, kind, reference)
